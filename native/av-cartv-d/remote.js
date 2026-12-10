@@ -33,6 +33,7 @@
  *     GET  /api/status          {state, id, title, elapsed, total}
  *     POST /api/login {"email","password"}   the AntenaPlay account: the car signs in itself and keeps only the session's
  *                               cookies; the password is never logged or stored. 5 wrong ones: refused until the remote is off
+ *     POST /api/xt_login {"server","user","password"}   CarTV: an Xtream Codes account (hooks.xtLogin: apfetch.py xt login)
  *     POST /api/jf_login {"server","user","password"}   0.10.0, the user's Jellyfin server: the car keeps only its token;
                                5 wrong ones: refused until the remote is off (one count with /api/login's)
      POST /api/send {"text"}   JSON only, 16 KiB at most: a YouTube video link -> play its id; another link -> 400;
@@ -87,6 +88,7 @@ const LANGS = ['en', 'ro'];   // AntenaPlay's: Romanian, English for the keys
 const EMAIL_RE = /^[^\s@\x00-\x1f]{1,100}@[^\s@\x00-\x1f]{1,100}$/, PW_MAX = 200, LOGIN_FAILS = 5;
 // a Jellyfin server's address as typed: [http(s)://]host[:port], nothing after (apjf.py checks it again)
 const JF_SERVER_RE = /^(?:https?:\/\/)?[A-Za-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
+const XT_SERVER_RE = JF_SERVER_RE;   // an Xtream Codes server: the same shape (apxt.py checks it again)
 // the hosts a pasted link may name, and the paths that carry a video id
 const HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'youtube-nocookie.com'];
 const ID_PATHS = ['shorts', 'live', 'embed', 'v'];
@@ -417,6 +419,27 @@ Remote.prototype.onLine = function (r, c, line) {
             return reply({ error: 'The car could not sign in' });
         }, () => { r.loggingIn = false; return reply({ error: 'The car could not sign in' }); });
     }
+    case 'xt_login': {
+        if (!this.h.xtLogin || typeof m.server !== 'string' || typeof m.user !== 'string' || typeof m.password !== 'string') return reply({ error: 'Not allowed' });
+        const server = m.server.trim(), user = m.user.trim();
+        if (!XT_SERVER_RE.test(server) || !user || user.length > 100 || !m.password || m.password.length > PW_MAX) return reply({ error: 'Type the address of the Xtream server, the user and the password' });
+        if ((r.loginFails || 0) >= LOGIN_FAILS) return reply({ error: 'Too many wrong passwords: turn the phone remote off and on in the car' });
+        const now = Date.now();
+        if (r.loggingIn || now - r.acted < this.o.remoteActMs) return reply({ error: 'Too fast: wait a moment' });
+        r.acted = now;
+        r.loggingIn = true;
+        this.h.log('remote: phone Xtream login');   // (never the server, the user or the password)
+        this.touch(r);
+        return Promise.resolve(this.h.xtLogin(server, user, m.password)).then((x) => {
+            r.loggingIn = false;
+            if (x && x.ok) { r.loginFails = 0; return reply({ ok: true }); }
+            if (x && x.error === 'wrong') { r.loginFails = (r.loginFails || 0) + 1; return reply({ error: 'The Xtream server did not accept the user or the password' }); }
+            if (x && x.error === 'offline') return reply({ error: 'The car cannot reach the Xtream server' });
+            if (x && x.error === 'inactive') return reply({ error: 'The Xtream account is not active' });
+            if (x && x.error === 'bad') return reply({ error: 'Type the address of the Xtream server, the user and the password' });
+            return reply({ error: 'The car could not sign in' });
+        }, () => { r.loggingIn = false; return reply({ error: 'The car could not sign in' }); });
+    }
     default:
         this.h.log('remote: refused ' + (/^\w{1,20}$/.test(String(m.cmd)) ? m.cmd : '?'));
         return reply({ error: 'Not allowed' });
@@ -574,7 +597,7 @@ function serve() {
             reply(res, 200, 'text/html; charset=utf-8', page, { 'Content-Security-Policy': csp });
             return;
         }
-        if (p !== '/api/status' && p !== '/api/send' && p !== '/api/login' && p !== '/api/jf_login' && UP_PATHS.indexOf(p) < 0) { json(res, 404, { error: 'Not found' }); return; }
+        if (p !== '/api/status' && p !== '/api/send' && p !== '/api/login' && p !== '/api/jf_login' && p !== '/api/xt_login' && UP_PATHS.indexOf(p) < 0) { json(res, 404, { error: 'Not found' }); return; }
         // the token first: the right one always passes (a flood of wrong ones never locks the passenger out)
         if (!authorised(req)) {
             const ip = String(req.socket.remoteAddress);
@@ -612,6 +635,20 @@ function serve() {
                 }
                 ask({ cmd: 'jf_login', server: b.server, user: b.user, password: b.password }, LOGIN_MS)
                     .then((m) => (m.ok ? json(res, 200, { ok: true, did: 'jf_login' }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
+                b = null;
+            });
+        } else if (p === '/api/xt_login' && req.method === 'POST') {
+            if (!/^application\/json\b/.test(req.headers['content-type'] || '')) { json(res, 415, { error: 'Only JSON is accepted' }); return; }
+            readBody(req, (err, text) => {
+                if (err) { json(res, 413, { error: 'Too long' }); return; }
+                let b = null;
+                try { b = JSON.parse(text); } catch (e) { /* below */ }
+                if (!b || typeof b !== 'object' || typeof b.server !== 'string' || typeof b.user !== 'string' || typeof b.password !== 'string') {
+                    json(res, 400, { error: 'Type the address of the Xtream server, the user and the password' });
+                    return;
+                }
+                ask({ cmd: 'xt_login', server: b.server, user: b.user, password: b.password }, LOGIN_MS)
+                    .then((m) => (m.ok ? json(res, 200, { ok: true, did: 'xt_login' }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
                 b = null;
             });
         } else if (p === '/api/send' && req.method === 'POST') {

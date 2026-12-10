@@ -3,6 +3,7 @@
 TV and films on the central screen of a BMW with iDrive 7 (MGU), from **your own sources**:
 
 - **Live TV**: M3U playlists and HLS (`.m3u8`) streams you add from your phone.
+- **IPTV**: the live channels of your own Xtream Codes account, by category.
 - **Films and series from home**: your own [Jellyfin](https://jellyfin.org) server. The server converts each film
   to H.264 for the car and can burn in the subtitles. CarTV continues from where you stopped.
 - **Videos from your phone**: send an MP4 or MOV over the car's Wi-Fi hotspot, then play it in the car.
@@ -42,7 +43,7 @@ A service on the head unit (`av-cartv-d`) fetches the streams. The car's own med
 ## Adding your sources
 
 In CarTV, open the menu and choose **Phone remote**, then scan the code with a phone on the car's Wi-Fi hotspot.
-The page that opens on the phone has three parts:
+The page that opens on the phone has four parts:
 
 - **Add a source**: paste the address of a stream (`.m3u8`) or of an M3U playlist. A name may go before the
   address (`My channel https://...`). The streams show on the TV page under *My sources*. To empty the list,
@@ -50,6 +51,9 @@ The page that opens on the phone has three parts:
 - **Jellyfin server**: type the server's address, a user and its password. The car keeps only the server's key,
   never the password. Your films and series show under *Home*. Outside your home network the server must be
   reachable from the internet, for example through Tailscale Funnel or a reverse proxy with HTTPS.
+- **Xtream Codes IPTV account**: the provider's server address, your user and password. The live channels show
+  under *IPTV*, one tile per category; search finds them by name too. The provider's API needs the password in
+  every request, so the car keeps it (readable only by the service). Video on demand is not supported yet.
 - **A video from this phone**: MP4 or MOV with H.264 video and AAC sound.
 
 ## Known limits
@@ -66,7 +70,7 @@ The page that opens on the phone has three parts:
 |---|---|
 | `apps/av_cartv` | the app (Node 8, the iDrive's own app runtime) |
 | `kit/` | the idrive7-apps app kit, as RideTube trimmed it |
-| `native/av-cartv-d` | the service on the car: live channels (`tvfetch.py`, `live.js`), Jellyfin (`apjf.py`, `apfetch.py`), phone uploads (`apimport.py`), the phone page (`remote.js`) |
+| `native/av-cartv-d` | the service on the car: live channels (`tvfetch.py`, `live.js`), Xtream Codes (`apxt.py`), Jellyfin (`apjf.py`, `apfetch.py`), phone uploads (`apimport.py`), the phone page (`remote.js`) |
 | `native/ytdec` | the H.264 decoder that draws into the renderer's video layer |
 | `native/mgu-render-id7-touch` | Full-width touch, the optional Store tool that gives apps the screen's left edge |
 | `tools/release.py` | lays out the Store catalog (`catalog.json` and its assets) |

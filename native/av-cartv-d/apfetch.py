@@ -13,6 +13,8 @@
   apfetch.py catalog explore|show|search <arg> --cache-dir <d> --cookies <f>   {"ev":"catalog",...}
   apfetch.py jf login|session|sign_out --cache-dir <d>   the user's Jellyfin server (apjf.py; login: {"server","user",
                   "password"} on stdin) -> {"ev":"jf","signed_in","server"}; catalog explore acasa / show /jf/<id> list it
+  apfetch.py xt login|session|sign_out --cache-dir <d>   an Xtream Codes account (apxt.py; login: {"server","user",
+                  "password"} on stdin) -> {"ev":"xt","signed_in"}; catalog explore xtream / show /xt/<category> list it
 
 login: the site's own form (/intra-in-cont, its CSRF token), then only the session's cookies are kept in <f> (0600,
 the fetch uid's). The password comes on stdin only (never argv, env, a file or a log line) and is dropped after the
@@ -48,8 +50,10 @@ import ytfetch as Y   # noqa: E402
 import aphls as H     # noqa: E402
 import apcat as C     # noqa: E402
 import apjf as J      # noqa: E402
+import apxt as X      # noqa: E402
 
 JF = None        # the Jellyfin server (apjf.Server), made in main() from --cache-dir
+XT = None        # the Xtream Codes account (apxt.Account), made there too
 HEIGHT = 720     # --height, for a Jellyfin lookup (the server converts to it)
 
 BASE = os.environ.get('AP_BASE') or 'https://antenaplay.ro'   # AP_BASE: the tests' local server only
@@ -77,6 +81,8 @@ def get(url, headers=None, timeout=20, limit=None, data=None):
     if jh:
         del h['Referer']
         h.update(jh)
+    elif XT is not None and XT.cfg.get('server') and url.startswith(XT.cfg['server'] + '/'):
+        del h['Referer']   # (the provider's own API: no AntenaPlay referer)
     h.update(headers or {})
     req = urllib.request.Request(url, headers=h, data=data)
     try:
@@ -199,6 +205,12 @@ def catalog_cmd(a):
             if not JF.signed_in:
                 Y.fail('jellyfin: not signed in, sign in from the phone remote')
             data = JF.explore() if kind == 'explore' else JF.show(arg)
+        elif kind == 'explore' and arg == X.EXPLORE or kind == 'show' and arg.startswith('/xt/'):
+            if not XT.signed_in:
+                Y.fail('xtream: not signed in, sign in from the phone remote')
+            data = XT.explore() if kind == 'explore' else XT.show(arg)
+        elif kind == 'search' and a.xtream:
+            data = {'shows': [], 'episodes': XT.search(arg[:200]) if XT.signed_in else []}
         elif kind == 'explore':
             if arg not in C.EXPLORE:
                 Y.fail('catalog: explore emisiuni|seriale|filme|sport')
@@ -216,7 +228,7 @@ def catalog_cmd(a):
                     print(f'jf search: {e}', file=sys.stderr, flush=True)
         else:
             Y.fail('catalog: explore|show|search')
-    except J.SignedOut as e:
+    except (J.SignedOut, X.SignedOut) as e:
         Y.fail(str(e))
     except OSError as e:
         Y.fail(Y.clock_wrong(e) or f'catalog offline: {e}')
@@ -672,6 +684,49 @@ def jf_cmd(a):
     return 0
 
 
+def xt_cmd(a):
+    """xt login|session|sign_out: the Xtream Codes account (login: one JSON line on stdin {server, user, password})"""
+    Y.install_dns(a.lease)
+    what = a.id
+    try:
+        if what == 'login':
+            try:
+                cred = json.loads(sys.stdin.readline())
+                server, user, pw = str(cred['server']), str(cred['user']).strip(), str(cred['password'])
+            except (ValueError, KeyError, TypeError):
+                Y.fail('xtream login: bad input')
+            cred = None
+            if not server or not user or not pw or len(server) > 200 or len(user) > 200 or len(pw) > 200:
+                Y.fail('xtream login: server, user and password needed')
+            try:
+                XT.login(server, user, pw)
+            finally:
+                pw = None
+            Y.emit(ev='xt', signed_in=True)
+        elif what == 'session':
+            if XT.signed_in:
+                XT.check()
+            Y.emit(ev='xt', signed_in=XT.signed_in)
+        elif what == 'sign_out':
+            XT.sign_out()
+            Y.emit(ev='xt', signed_in=False)
+        else:
+            Y.fail('xt: login|session|sign_out')
+    except X.SignedOut as e:
+        if what == 'session':
+            XT.sign_out()
+            Y.emit(ev='xt', signed_in=False)
+            return 0
+        Y.fail(str(e) if 'account is' in str(e) else 'xtream login: wrong user or password')
+    except HTTPStatus as e:
+        Y.fail(f'xtream: the server answered {e.code}')
+    except ValueError as e:
+        Y.fail(str(e) if str(e).startswith('xtream') else f'xtream: {e}')
+    except OSError as e:
+        Y.fail(Y.clock_wrong(e) or f'xtream offline: {e}')
+    return 0
+
+
 def extract_cmd(a):
     """the lookup only, into <info.json> (a prefetch: play then skips it while the address is fresh)"""
     if not Y.ID_RE.match(a.id):
@@ -710,7 +765,7 @@ def check_json(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', choices=('fetch', 'extract', 'serve', 'check', 'request', 'update', 'login', 'session', 'catalog', 'jf'))
+    ap.add_argument('cmd', choices=('fetch', 'extract', 'serve', 'check', 'request', 'update', 'login', 'session', 'catalog', 'jf', 'xt'))
     ap.add_argument('id', nargs='?')
     ap.add_argument('dir', nargs='?')
     ap.add_argument('--cache-dir', required=True)
@@ -726,6 +781,7 @@ def main(argv=None):
     ap.add_argument('--start-ms', type=int, default=0)
     ap.add_argument('--video-only', action='store_true')
     ap.add_argument('--pages', type=int, default=0, help='catalog show: at most N pages of episodes (0: all)')
+    ap.add_argument('--xtream', action='store_true', help='catalog search: the Xtream account\'s channels')
     for x in ('--node', '--pyz', '--releases'):   # ytfetch.py's, which the daemon may still pass: unused here
         ap.add_argument(x)
     ap.add_argument('--uid', type=int)
@@ -734,11 +790,12 @@ def main(argv=None):
     if (a.start_ms or a.video_only or a.video_dir) and not a.stream:
         Y.fail('--start-ms, --video-only and --video-dir go with --stream')
     Y.cert_time = not a.no_cert_time
-    global JF, HEIGHT
+    global JF, XT, HEIGHT
     HEIGHT = a.height
-    if a.cmd in ('fetch', 'extract', 'catalog', 'jf'):   # (serve: the job it reads makes it, with its --cookies)
+    if a.cmd in ('fetch', 'extract', 'catalog', 'jf', 'xt'):   # (serve: the job it reads makes it, with its --cookies)
         try:
             JF = J.Server(get, a.cache_dir, a.cookies)
+            XT = X.Account(get, a.cache_dir, a.cookies)
         except OSError as e:
             Y.fail(f'jellyfin: its folder: {e}')
     if not Y._PROXY_SET:
@@ -746,7 +803,7 @@ def main(argv=None):
         Y.install_proxy(Y.proxy_env())
         os.environ.pop('RT_PROXY', None)
         os.environ.pop('RT_PROXY_ERROR', None)
-    if Y.PROXY and 'error' in Y.PROXY and a.cmd in ('fetch', 'extract', 'serve', 'login', 'session', 'catalog', 'jf'):
+    if Y.PROXY and 'error' in Y.PROXY and a.cmd in ('fetch', 'extract', 'serve', 'login', 'session', 'catalog', 'jf', 'xt'):
         Y.fail(Y.PROXY['error'])
     if a.cmd == 'request':
         Y.install_dns(a.lease)
@@ -760,6 +817,8 @@ def main(argv=None):
         return login_cmd(a)
     if a.cmd == 'jf':
         return jf_cmd(a)
+    if a.cmd == 'xt':
+        return xt_cmd(a)
     if a.cmd == 'session':
         return session_cmd(a)
     if a.cmd == 'catalog':

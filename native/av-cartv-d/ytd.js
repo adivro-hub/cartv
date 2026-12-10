@@ -31,11 +31,13 @@ const AP_IMG_RE = /^https:\/\/(?:assets|ivm)\.antenaplay\.ro\/[\w\-/.]{1,300}\.(
 // a Jellyfin poster (apjf.py's img()), as thumb.js's JF_IMG_RE: any https server, this path only (Jellyfin's pictures need no token)
 const JF_IMG_RE = /^https:\/\/[A-Za-z0-9.-]{1,200}\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg$/;
 const AP_PATH_RE = /^\/[A-Za-z0-9][A-Za-z0-9_\-/]{0,200}$/;
-const AP_EXPLORE = ['emisiuni', 'seriale', 'filme', 'sport', 'acasa'];   // acasa: the user's Jellyfin server
+const AP_EXPLORE = ['emisiuni', 'seriale', 'filme', 'sport', 'acasa', 'xtream'];   // acasa: the user's Jellyfin server; xtream: an Xtream Codes account
 const AP_IMGS = 3000, AP_PAGES = 20, AP_TIMEOUT_MS = 60000;
 // a catalog card (apcat.py's {kind, id, title, url, img, date}) -> the app's tile {id, kind, title, url, date}, or null
+const XT_ID_RE = /^x-\d{1,12}$/;   // an Xtream channel (apxt.py: "x-" + its stream id), played as a live channel
 function apItem(c) {
     if (!c || typeof c !== 'object' || typeof c.url !== 'string' || !AP_PATH_RE.test(c.url)) return null;
+    if (c.kind === 'channel') return XT_ID_RE.test(String(c.id)) ? { id: c.id, kind: 'channel', title: String(c.title || c.id).slice(0, 80), group: 'xtream' } : null;
     const id = c.kind === 'show' ? 's' + c.id : c.id;
     if (!isThumbId(id) || (c.kind !== 'show') !== isVid(id)) return null;
     return { id: id, kind: c.kind === 'show' ? 'show' : 'episode', title: String(c.title || '').slice(0, 200), url: c.url, date: c.date ? String(c.date).slice(0, 40) : null };
@@ -53,7 +55,7 @@ const VERSION = '0.1.0';   // component.json's (test_ytd.js checks): sent with a
 const BUILT = '2026-12-10';
 // what `hello` says this build answers for real. The frozen names: health, related, hist (feed hist|liked), ytdlp,
 // remote, proxy, stream, download (library, download, remove, auto_download). A package adds its name here (through the integrator) once its command works
-const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin'];
+const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin', 'xtream'];
 const LANG_RE = /^[a-z]{2}$/, REGION_RE = /^[A-Z]{2}$/;   // hello's lang ("ru") and region ("RU")
 // the log relay (send_logs posts <REPORT_URL>/v1/report): the only place reports go. MGU_YT_REPORT_URL or opts.reportUrl override it
 const REPORT_URL = '';   // fara relay: logurile nu pleaca la autorul RideTube (Send logs dezactivat pana avem unul)
@@ -1494,7 +1496,7 @@ function Daemon(o) {
     this.webUid = null;    // the phone remote's server (remote.js), picked when it is first turned on
     this.rc = new (require('./remote.js').Remote)(this.opts, {
         log: this.log, emit: (o) => this.emit(o), hasApp: () => !!this.client, shared: () => this.sockShared(), idRe: ID_RE,
-        uid: () => this.remoteUid(), geminiKey: (k) => this.setGeminiKey(k), apLogin: (e, pw) => this.apLogin(e, pw), jfLogin: (s, u, pw) => this.jfLogin(s, u, pw),
+        uid: () => this.remoteUid(), geminiKey: (k) => this.setGeminiKey(k), apLogin: (e, pw) => this.apLogin(e, pw), jfLogin: (s, u, pw) => this.jfLogin(s, u, pw), xtLogin: (s, u, pw) => this.xtLogin(s, u, pw),
         uploadBegin: (name, size) => this.uploadBegin(name, size), uploadDone: (file) => this.uploadDone(file),
         uploadAbort: (file) => this.uploadAbort(file), uploadDir: () => this.upDir(),
         addSource: (u, n) => this.addSource(u, n), clearSources: () => this.clearSources(),
@@ -3263,6 +3265,7 @@ Daemon.prototype.apRun = function (cmd, args, stdin) {
 // the cards' pictures, for thumb: the newest AP_IMGS kept
 Daemon.prototype.apRemember = function (cards) {
     (cards || []).forEach((c) => {
+        if (c && c.kind === 'channel' && XT_ID_RE.test(String(c.id)) && typeof c.stream === 'string') this.xtRemember(c.id, c.title, c.stream);
         const it = apItem(c);
         if (!it || typeof c.img !== 'string' || !(AP_IMG_RE.test(c.img) || JF_IMG_RE.test(c.img))) return;
         this.apImgs.delete(it.id);
@@ -3271,7 +3274,8 @@ Daemon.prototype.apRemember = function (cards) {
     while (this.apImgs.size > AP_IMGS) this.apImgs.delete(this.apImgs.keys().next().value);
 };
 const apItems = (cards) => (Array.isArray(cards) ? cards : []).map(apItem).filter(Boolean);
-const apErr = (e) => (/^jellyfin: (?:signed out|not signed in)/.test(e.message) ? 'jellyfin signed out' : /^jellyfin/.test(e.message) ? 'jellyfin' : e.signedOut ? 'signed out' : e.noUid ? e.message : /offline|timeout|clock/.test(e.message) ? 'offline' : 'failed');
+const apErr = (e) => (/^jellyfin: (?:signed out|not signed in)/.test(e.message) ? 'jellyfin signed out' : /^jellyfin/.test(e.message) ? 'jellyfin' :
+    /^xtream: (?:signed out|not signed in)/.test(e.message) ? 'xtream signed out' : /^xtream/.test(e.message) ? 'xtream' : e.signedOut ? 'signed out' : e.noUid ? e.message : /offline|timeout|clock/.test(e.message) ? 'offline' : 'failed');
 // `ap_explore` {which: emisiuni|seriale|filme|sport} -> {ev:'ap_explore', which, sections:[{title, items}]} | {.., error}
 Daemon.prototype.apExplore = async function (which) {
     if (TV_PAGES[which] && this.opts.tvPages !== false) return this.tvPage(which);   // (tests: tvPages false, the AntenaPlay catalog)
@@ -3303,7 +3307,16 @@ Daemon.prototype.apShow = async function (url) {
 Daemon.prototype.search = async function (q) {
     q = typeof q === 'string' ? q.trim().slice(0, 200) : '';
     if (!q) return this.emit({ ev: 'error', msg: 'empty search' });
-    if (this.opts.tvPages !== false) return this.emit({ ev: 'results', q: q, items: this.tvSearch(q), shows: [] });   // CarTV: the channels by name
+    if (this.opts.tvPages !== false) {   // CarTV: the channels by name, then an Xtream account's (when signed in)
+        let xt = [];
+        try {
+            const r = await withTimeout(this.apRun('catalog', ['--xtream', '--', 'search', q]), 20000, 'xtream search');
+            const eps = (r.data && r.data.episodes) || [];
+            this.apRemember(eps);
+            xt = apItems(eps);
+        } catch (e) { if (!/not signed in/.test(e.message)) this.log('xtream search: ' + e.message); }
+        return this.emit({ ev: 'results', q: q, items: this.tvSearch(q).concat(xt).slice(0, FEED_MAX), shows: [] });
+    }
     try {
         const r = await this.apRun('catalog', ['--', 'search', q]);
         const d = r.data || {};
@@ -4123,7 +4136,57 @@ Daemon.prototype.channels = function () {
 };
 Daemon.prototype.channel = function (id) {
     if (typeof id !== 'string' || !CH_RE.test(id)) return null;
-    return this.channels().by[id] || this.mine().find((c) => c.id === id) || null;
+    return this.channels().by[id] || this.mine().find((c) => c.id === id) || this.xtChannel(id);
+};
+// ---- Xtream Codes (apxt.py): the channels of the categories opened, id -> {name, url}, kept on this car (stateDir,
+// root's, 0600: the addresses carry the account's password) so a channel still plays after a restart
+const XT_KEEP = 5000;
+Daemon.prototype.xtFile = function () { return path.join(this.opts.stateDir, 'xtream_channels.json'); };
+Daemon.prototype.xtMap = function () {
+    if (!this.xtList) {
+        const j = readJson(this.xtFile()) || {};
+        this.xtList = new Map((Array.isArray(j.channels) ? j.channels : []).filter((c) => c && XT_ID_RE.test(String(c.id)) && SRC_URL_RE.test(String(c.url)))
+            .slice(-XT_KEEP).map((c) => [c.id, { name: String(c.name || c.id).slice(0, 80), url: c.url }]));
+    }
+    return this.xtList;
+};
+Daemon.prototype.xtRemember = function (id, name, url) {
+    if (!XT_ID_RE.test(String(id)) || !SRC_URL_RE.test(String(url))) return;
+    const m = this.xtMap(), was = m.get(id);
+    if (was && was.url === url) return;
+    m.delete(id);
+    m.set(id, { name: String(name || id).slice(0, 80), url: url });
+    while (m.size > XT_KEEP) m.delete(m.keys().next().value);
+    clearTimeout(this.xtSave);
+    this.xtSave = setTimeout(() => this.guard(() => {   // one write after a page's worth
+        const o = this.opts;
+        try {
+            if (!fs.existsSync(o.stateDir)) { mkdirp(path.dirname(o.stateDir)); fs.mkdirSync(o.stateDir, 0o700); }
+            const f = this.xtFile(), tmp = f + '.tmp', list = [];
+            m.forEach((v, k) => list.push({ id: k, name: v.name, url: v.url }));
+            fs.writeFileSync(tmp, JSON.stringify({ channels: list }) + '\n', { mode: 0o600 });
+            fs.renameSync(tmp, f);
+        } catch (e) { this.log('xtream: ' + e.message); }
+    }), 500);
+};
+Daemon.prototype.xtChannel = function (id) {
+    if (!XT_ID_RE.test(String(id))) return null;
+    const c = this.xtMap().get(id);
+    return c ? { id: id, name: c.name, master_url: c.url, group: 'xtream' } : null;
+};
+Daemon.prototype.xtLogin = async function (server, user, password) {
+    try {
+        await this.apRun('xt', ['login'], JSON.stringify({ server: String(server), user: String(user), password: String(password) }));
+        this.log('Xtream: signed in');
+        this.xtList = new Map();   // another account: the channels kept were the last one's
+        try { fs.unlinkSync(this.xtFile()); } catch (e) { /* none yet */ }
+        this.emit({ ev: 'xt_session', signed_in: true });
+        return { ok: true };
+    } catch (e) {
+        const m = e.message;
+        this.log('xtream login: ' + (/wrong user/.test(m) ? 'refused' : m.replace(/https?:\/\/\S+/g, '<server>')));
+        return { ok: false, error: /wrong user/.test(m) ? 'wrong' : /account is/.test(m) ? 'inactive' : /offline|timeout/.test(m) ? 'offline' : /not valid|needed|not answer/.test(m) ? 'bad' : 'failed' };
+    }
 };
 // ---- "Sursele mele": streams the user added from the phone (remote.js add_source), kept on this car only
 // (stateDir/my_sources.json, never in the release): a stream's URL, or every stream of an M3U playlist (tvfetch.py

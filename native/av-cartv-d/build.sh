@@ -22,6 +22,10 @@ node "$here/test/test_apdaemon.js" >/dev/null
 "$py" -I "$here/test/test_tvfetch.py"
 node "$here/test/test_live.js" >/dev/null
 node "$here/test/test_mine.js" >/dev/null
+"$py" -I "$here/test/test_apjf.py" >/dev/null
+"$py" -I "$here/test/test_apxt.py" >/dev/null
+"$py" -I "$here/test/test_apimport.py" >/dev/null
+node "$here/test/test_upload.js" >/dev/null
 node "$here/test/test_proxy.js" >/dev/null
 "$py" -I "$here/test/test_proxy.py"
 cp "$ytdec" "$here/build/ytdec"

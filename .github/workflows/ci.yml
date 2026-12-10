@@ -78,6 +78,10 @@ jobs:
         if: always()
         working-directory: native/av-cartv-d
         run: node test/test_live.js && node test/test_mine.js
+      - name: Jellyfin, Xtream, video de pe telefon
+        if: always()
+        working-directory: native/av-cartv-d
+        run: python3.12 -I test/test_apjf.py && python3.12 -I test/test_apxt.py && python3.12 -I test/test_apimport.py && node test/test_upload.js
       - name: test_stream
         if: always()
         working-directory: native/av-cartv-d

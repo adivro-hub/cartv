@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""apjf.py - the user's own Jellyfin server as an AntenaPlay source (0.10.0), used by apfetch.py.
+"""apjf.py - the user's own Jellyfin server as a CarTV source, used by apfetch.py.
 
 The server converts each film on the fly (its own GPU/CPU) into what the car plays: an HLS stream of H.264 (720p at
 most, ~3 Mbit/s) whose TS segments the fetcher reads like an AntenaPlay episode's, with the Romanian subtitles burnt
@@ -26,7 +26,7 @@ import urllib.parse
 GUID_RE = re.compile(r'^[0-9a-f]{32}$')
 PATH_RE = re.compile(r'^/jf/([0-9a-f]{32})$')
 SERVER_RE = re.compile(r'^https?://[A-Za-z0-9.\-]{1,200}(?::\d{1,5})?$')
-CLIENT, VERSION = 'AntenaPlay BMW', '0.10.0'
+CLIENT, VERSION = 'CarTV BMW', '0.1.0'
 ROMANIAN = ('rum', 'ron', 'rom', 'ro')
 BITRATE = {360: 800000, 480: 1500000, 720: 3000000}
 LIMIT = 200          # films / series per section
@@ -79,7 +79,7 @@ class Server:
         return bool(self.cfg.get('token') and self.cfg.get('server') and self.cfg.get('user'))
 
     def auth(self, token=None):
-        dev = self.cfg.get('device') or 'av-antenaplay-' + secrets.token_hex(6)
+        dev = self.cfg.get('device') or 'cartv-' + secrets.token_hex(6)
         self.cfg['device'] = dev
         tok = token if token is not None else self.cfg.get('token')
         v = f'MediaBrowser Client="{CLIENT}", Device="BMW", DeviceId="{dev}", Version="{VERSION}"'

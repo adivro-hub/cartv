@@ -51,6 +51,18 @@ progress{width:100%;height:10px;margin:12px 0 0;accent-color:var(--acc)}
     <p id="jfmsg" role="status"></p>
     <p class="hint" data-t="The car keeps only the server's key, never the password. The films show in CarTV, Home.">The car keeps only the server's key, never the password. The films show in CarTV, Home.</p>
   </form>
+  <form id="xt" class="card" autocomplete="on">
+    <p class="lbl" data-t="Xtream Codes IPTV account">Xtream Codes IPTV account</p>
+    <label for="xts" data-t="Server address">Server address</label>
+    <input id="xts" type="url" maxlength="200" placeholder="http://provider.example:8080" autocapitalize="off" spellcheck="false" required>
+    <label for="xtu" data-t="User">User</label>
+    <input id="xtu" type="text" maxlength="100" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="xtp" data-t="Password">Password</label>
+    <input id="xtp" type="password" maxlength="200" autocomplete="current-password" required>
+    <button id="xtgo" type="submit" data-t="Connect the car to the IPTV account">Connect the car to the IPTV account</button>
+    <p id="xtmsg" role="status"></p>
+    <p class="hint" data-t="The live channels show in CarTV, IPTV, by category. The provider needs the password in every request, so the car keeps it (only the service can read it). Use only an account you are entitled to.">The live channels show in CarTV, IPTV, by category. The provider needs the password in every request, so the car keeps it (only the service can read it). Use only an account you are entitled to.</p>
+  </form>
   <form id="up" class="card">
     <label for="file" data-t="A video from this phone">A video from this phone</label>
     <input id="file" type="file" accept="video/mp4,video/quicktime,video/x-m4v,video/*,.mp4,.mov,.m4v">
@@ -134,6 +146,17 @@ $('jf').onsubmit = function (ev) {
     $('jfp').value = '';
     say(T('Done: the car is connected to Jellyfin'), false, 'jfmsg');
   }, function (er) { if (er.message) { say(T(er.message), true, 'jfmsg'); } }).then(function () { p = null; $('jfgo').disabled = false; });
+};
+$('xt').onsubmit = function (ev) {
+  ev.preventDefault();
+  var s = $('xts').value.trim(), u = $('xtu').value.trim(), p = $('xtp').value;
+  if (!s || !u || !p) { return; }
+  $('xtgo').disabled = true;
+  say(T('Signing in...'), false, 'xtmsg');
+  api('POST', '/api/xt_login', { server: s, user: u, password: p }).then(function () {
+    $('xtp').value = '';
+    say(T('Done: the car is connected to the IPTV account'), false, 'xtmsg');
+  }, function (er) { if (er.message) { say(T(er.message), true, 'xtmsg'); } }).then(function () { p = null; $('xtgo').disabled = false; });
 };
 $('form').onsubmit = function (ev) {
   ev.preventDefault();

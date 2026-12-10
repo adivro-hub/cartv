@@ -5,6 +5,8 @@
 The first CarTV.
 
 - Live TV from your own sources: M3U playlists and HLS streams added from the phone page. No channels are included.
+- IPTV: the live channels of your own Xtream Codes account (server, user and password from the phone page), one tile per
+  category, found by search too.
 - Films and series from your own Jellyfin server (Home): Continue watching, Next up, Series, Films, Recently added.
   The server converts them to H.264 and burns in Romanian subtitles when the film has them. A film resumed in the middle
   starts there.

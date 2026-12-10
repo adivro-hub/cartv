@@ -88,6 +88,14 @@
     "That link is too long": "Adresa e prea lungă",
     "Not added": "Nu s-a adăugat",
     "Scan the code on the car's screen again (CarTV, menu, Phone remote). The phone must be on the car's Wi-Fi hotspot.": "Scanează din nou codul de pe ecranul mașinii (CarTV, meniu, Telefon). Telefonul trebuie să fie pe hotspotul Wi-Fi al mașinii.",
-    "The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: delete sources. What you add is your responsibility; encrypted (DRM) streams do not play.": "Sursele apar primele pe pagina TV, la Sursele mele, doar în mașina asta. Poți scrie un nume înaintea adresei. Ca să golești lista, trimite: sterge sursele. Ce adaugi e responsabilitatea ta; streamurile criptate (DRM) nu merg."
+    "The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: delete sources. What you add is your responsibility; encrypted (DRM) streams do not play.": "Sursele apar primele pe pagina TV, la Sursele mele, doar în mașina asta. Poți scrie un nume înaintea adresei. Ca să golești lista, trimite: sterge sursele. Ce adaugi e responsabilitatea ta; streamurile criptate (DRM) nu merg.",
+    "Xtream Codes IPTV account": "Cont IPTV Xtream Codes",
+    "Connect the car to the IPTV account": "Conectează mașina la contul IPTV",
+    "Done: the car is connected to the IPTV account": "Gata: mașina e conectată la contul IPTV",
+    "The live channels show in CarTV, IPTV, by category. The provider needs the password in every request, so the car keeps it (only the service can read it). Use only an account you are entitled to.": "Canalele live apar în CarTV, la IPTV, pe categorii. Furnizorul cere parola la fiecare cerere, așa că mașina o păstrează (o poate citi doar serviciul). Folosește doar un cont pe care ai dreptul să-l folosești.",
+    "Type the address of the Xtream server, the user and the password": "Scrie adresa serverului Xtream, utilizatorul și parola",
+    "The Xtream server did not accept the user or the password": "Serverul Xtream nu a acceptat utilizatorul sau parola",
+    "The car cannot reach the Xtream server": "Mașina nu ajunge la serverul Xtream",
+    "The Xtream account is not active": "Contul Xtream nu e activ"
   }
 }
