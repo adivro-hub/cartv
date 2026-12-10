@@ -49,13 +49,13 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.2.1';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.3.0';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
 const BUILT = '2026-12-10';
 // what `hello` says this build answers for real. The frozen names: health, related, hist (feed hist|liked), ytdlp,
 // remote, proxy, stream, download (library, download, remove, auto_download). A package adds its name here (through the integrator) once its command works
-const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin', 'xtream'];
+const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin', 'xtream', 'typed'];   // typed (0.3.0): sources and logins typed on the iDrive (add_source, jf_login, xt_login)
 const LANG_RE = /^[a-z]{2}$/, REGION_RE = /^[A-Z]{2}$/;   // hello's lang ("ru") and region ("RU")
 // the log relay (send_logs posts <REPORT_URL>/v1/report): the only place reports go. MGU_YT_REPORT_URL or opts.reportUrl override it
 const REPORT_URL = '';   // fara relay: logurile nu pleaca la autorul RideTube (Send logs dezactivat pana avem unul)
@@ -2153,6 +2153,11 @@ Daemon.prototype.onLine = function (line) {
     case 'remote': return this.remote(m.on, m.lang);   // 0.4.1
     case 'clear_sources': return this.emit(Object.assign({ ev: 'sources_done', did: 'clear' }, this.clearSources()));   // CarTV 0.1.4
     case 'remove_source': return this.emit(Object.assign({ ev: 'sources_done', did: 'remove' }, this.removeSource(m.id)));
+    // CarTV 0.3.0: typed on the iDrive (for a car with no Wi-Fi hotspot, no phone page): as the phone page's, the same checks;
+    // a password only on the helper's stdin (jfLogin, xtLogin), never logged. -> typed_done {what, ok, error, added, n}
+    case 'add_source': return this.typed('source', () => this.addSource(m.url, m.name));
+    case 'jf_login': return this.typed('jellyfin', () => this.jfLogin(m.server, m.user, m.password));
+    case 'xt_login': return this.typed('xtream', () => this.xtLogin(m.server, m.user, m.password));
     case 'proxy': return this.proxy(m.mode);
     case 'library': return this.sendLibrary();   // 0.5.0
     case 'download': return this.download(m.id, m.meta, m.quality);
@@ -4214,6 +4219,22 @@ Daemon.prototype.saveMine = function (list) {
     this.emit({ ev: 'my_sources', n: list.length });
 };
 // -> Promise {ok, added, n} | {error}: never rejects
+// one typed at a time; 5 refused logins in 10 minutes and the next waits (as the phone page's)
+Daemon.prototype.typed = function (what, fn) {
+    const now = Date.now();
+    this.typedFails = (this.typedFails || []).filter((t) => now - t < 600000);
+    if (this.typedBusy) return this.emit({ ev: 'typed_done', what, ok: false, error: 'busy' });
+    if (what !== 'source' && this.typedFails.length >= 5) return this.emit({ ev: 'typed_done', what, ok: false, error: 'too many' });
+    this.typedBusy = true;
+    return Promise.resolve().then(fn).then((r) => {
+        r = r || {};
+        const ok = what === 'source' ? !r.error : r.ok === true;
+        if (!ok && what !== 'source' && r.error === 'wrong') this.typedFails.push(now);
+        const o = { ev: 'typed_done', what, ok, error: ok ? null : String(r.error || 'failed').slice(0, 160) };
+        if (what === 'source' && ok) { o.added = Number(r.added) || 0; o.n = Number(r.n) || 0; }
+        this.emit(o);
+    }, (e) => this.emit({ ev: 'typed_done', what, ok: false, error: 'failed' })).then(() => { this.typedBusy = false; });
+};
 Daemon.prototype.addSource = function (url, name) {
     url = String(url || '').trim();
     name = String(name || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 80);

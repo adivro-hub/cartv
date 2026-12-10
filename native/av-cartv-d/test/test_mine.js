@@ -35,6 +35,22 @@ d.emit = (o) => evs.push(o);
         assert.deepStrictEqual(await d.addSource('https://x.invalid/bad.m3u8', ''), { error: 'Not added: HTTP 404' });
         assert.ok(/http\(s\)/.test((await d.addSource('ftp://x.invalid/a', '')).error));
     });
+    await ok('typed on the iDrive (0.3.0): add_source answers typed_done; a refused one says why; one at a time; logins too', async () => {
+        const done = () => new Promise((r) => { const k = setInterval(() => { const e = evs.find((x) => x.ev === 'typed_done'); if (e) { clearInterval(k); evs.splice(evs.indexOf(e), 1); r(e); } }, 10); });
+        d.onLine(JSON.stringify({ cmd: 'add_source', url: 'https://x.invalid/typed.m3u8', name: 'Tastat' }));
+        d.onLine(JSON.stringify({ cmd: 'add_source', url: 'https://x.invalid/other.m3u8' }));   // while the first is checked
+        const busy = await done();
+        assert.deepStrictEqual(busy, { ev: 'typed_done', what: 'source', ok: false, error: 'busy' });
+        assert.deepStrictEqual(await done(), { ev: 'typed_done', what: 'source', ok: true, error: null, added: 1, n: 4 });
+        d.onLine(JSON.stringify({ cmd: 'add_source', url: 'https://x.invalid/bad.m3u8' }));
+        assert.deepStrictEqual(await done(), { ev: 'typed_done', what: 'source', ok: false, error: 'Not added: HTTP 404' });
+        d.jfLogin = async () => ({ ok: false, error: 'wrong' });
+        for (let i = 0; i < 5; i++) { d.onLine(JSON.stringify({ cmd: 'jf_login', server: 'http://s.invalid', user: 'u', password: 'p' })); assert.strictEqual((await done()).error, 'wrong'); }
+        d.onLine(JSON.stringify({ cmd: 'xt_login', server: 'http://s.invalid', user: 'u', password: 'p' }));
+        assert.deepStrictEqual(await done(), { ev: 'typed_done', what: 'xtream', ok: false, error: 'too many' });
+        delete d.jfLogin; d.typedFails = [];
+        d.removeSource('u-4');
+    });
     await ok('kept on the car (stateDir, 0600), the app told', async () => {
         const f = path.join(tmp, 'state', 'my_sources.json');
         assert.strictEqual(JSON.parse(fs.readFileSync(f, 'utf8')).sources.length, 3);

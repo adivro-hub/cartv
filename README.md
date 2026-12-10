@@ -25,7 +25,7 @@ A service on the head unit (`av-cartv-d`) fetches the streams. The car's own med
 ## Requirements
 
 - A BMW with iDrive 7 (MGU, `ID7`) and the MGU Store installed.
-- The car online through the Store's uplink (`mgu-uplink`).
+- The car online through the Store's uplink (`mgu-uplink`): live TV, Jellyfin and IPTV come over the internet.
 - The Store installs these as requirements. Keep the sources they come from in the Store:
   - from the Store's own source: `mgu-render` 0.6.11 or newer, `mgu-deploy` 0.7.0 and `mgu-python` 1.0.2;
   - from the Store's default `cauliflowermossgrape/idrive7-apps` source: `mgu-inputgate` 1.0.0.
@@ -56,6 +56,11 @@ The page that opens on the phone has four parts:
   under *IPTV*, one tile per category; search finds them by name too. The provider's API needs the password in
   every request, so the car keeps it (readable only by the service). Video on demand is not supported yet.
 - **A video from this phone**: MP4 or MOV with H.264 video and AAC sound.
+
+**No Wi-Fi hotspot?** On many cars the hotspot needs a BMW data plan. The menu also has **Add M3U or stream
+(keyboard)**, **Connect Jellyfin (keyboard)** and **Connect IPTV (keyboard)**: the same, typed with the iDrive's
+keyboard, one field after another, while parked. A server typed without `http://` gets it. Videos from a phone need
+the hotspot.
 
 ## Known limits
 

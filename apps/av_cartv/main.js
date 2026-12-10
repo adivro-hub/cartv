@@ -207,6 +207,7 @@ mgu.run({
         ctl.on('msg', (m) => {
             localize(m);
             model.onMsg(m);
+            if (m.ev === 'typed_done') typedDone(m);
             if (m.ev === 'hello') model.loop(repeatOn());   // Repeat holds per connection on the service: said again on each hello
             if (remote) remote.onMsg(m);
             if (m.ev === 'error') log.warn('av-cartv-d: ' + m.msg);
@@ -293,6 +294,53 @@ mgu.run({
             show('remote');
             ui.open('VIEW');
         });
+        // CarTV 0.3.0 (cap typed): a source or an account typed with the iDrive's keyboard - for a car with no Wi-Fi hotspot
+        // (no phone page). Parked only (as Search). Each field its own keyboard; left without OK: nothing sent. The answer
+        // (typed_done) comes as a note on the page it opens
+        let typing = false;
+        function typeIn(fields, send) {
+            const why = noVideo() ? translate('Typing works only while parked, or with Video while driving on') : !model.connected ? OFF : !model.can('typed') ? translate('Update the CarTV service (av-cartv-d) in the MGU Store') : null;
+            if (why) { ui.text('MAIN_INFO', why, 0, 'Text', { literal: true }); return; }
+            if (typing) return;
+            typing = true;
+            const got = [];
+            const next = (i) => {
+                if (i >= fields.length) { typing = false; send(got); return undefined; }
+                return spell(ctx.app, fields[i]).then((t) => {
+                    t = t === null || t === undefined ? null : String(t).trim();
+                    if (!t && i < fields.length) { typing = false; ui.open('MAIN'); return undefined; }   // left: nothing sent
+                    got.push(t); return next(i + 1);
+                });
+            };
+            Promise.resolve().then(() => next(0)).catch((e) => {
+                typing = false;
+                log.warn('speller: ' + (e.message || e));
+                ui.text('MAIN_INFO', translate('The keyboard did not open: ') + (e.message || e), 0, 'Text', { literal: true });
+            });
+        }
+        // a server typed with no scheme ("192.168.1.5:8096"): http://
+        const withScheme = (u) => (/^https?:\/\//i.test(u) ? u : 'http://' + u);
+        ui.onClick('BTN_ADDSRC', () => typeIn([translate('M3U or stream address')], ([url]) => {
+            ctl.send({ cmd: 'add_source', url: withScheme(url) }); flash(translate('Checking the address...')); show('tv'); ui.open('VIEW');
+        }));
+        ui.onClick('BTN_JF', () => typeIn([translate('Jellyfin server'), translate('Jellyfin user'), translate('Jellyfin password')], ([server, user, password]) => {
+            ctl.send({ cmd: 'jf_login', server: withScheme(server), user, password }); flash(translate('Connecting to Jellyfin...')); show('acasa'); ui.open('VIEW');
+        }));
+        ui.onClick('BTN_XT', () => typeIn([translate('IPTV server'), translate('IPTV user'), translate('IPTV password')], ([server, user, password]) => {
+            ctl.send({ cmd: 'xt_login', server: withScheme(server), user, password }); flash(translate('Connecting to IPTV...')); show('xtream'); ui.open('VIEW');
+        }));
+        const TYPED_ERR = { wrong: 'Wrong user or password', offline: 'The server is not reachable', bad: 'That address does not look right', inactive: 'The IPTV account is not active',
+            busy: 'Still checking the last one - try again in a moment', 'too many': 'Too many wrong tries - wait 10 minutes', failed: 'It did not work - try again' };
+        function typedDone(m) {
+            if (m.ok) {
+                flash(m.what === 'source' ? message('Added: {count} - {n} in My sources', { count: m.added || 0, n: m.n || 0 }) : m.what === 'jellyfin' ? translate('Connected to Jellyfin') : translate('Connected to IPTV'));
+                const pg = m.what === 'source' ? 'tv' : m.what === 'jellyfin' ? 'acasa' : 'xtream';
+                model.cat(pg, true);
+                return;
+            }
+            const e = String(m.error || 'failed');
+            flash(TYPED_ERR[e] ? translate(TYPED_ERR[e]) : whole(e));
+        }
         // Send logs to the developer: the logs page asks first; pressed again there (the HMI's own screen has no Send button), sends
         let logsFrom = 'tv';
         function openLogs() {
@@ -474,8 +522,8 @@ mgu.run({
         }
         let lastPlay = null, lastList = null, lastAcct = null, lastCaps = null, lastRepeat = null;
         function labels() {
-            const caps = [false, model.can('health'), model.can('remote'), model.can('download'), canRepeat()];
-            if (String(caps) !== lastCaps && ui.visible) { lastCaps = String(caps); ui.visible('BTN_HIST', caps[0]); ui.visible('BTN_HEALTH', caps[1]); ui.visible('BTN_REMOTE', caps[2]); ui.visible('BTN_LIB', caps[3]); ui.visible('BTN_REPEAT', caps[4]); }
+            const caps = [false, model.can('health'), model.can('remote'), model.can('download'), canRepeat(), model.can('typed')];
+            if (String(caps) !== lastCaps && ui.visible) { lastCaps = String(caps); ui.visible('BTN_HIST', caps[0]); ui.visible('BTN_HEALTH', caps[1]); ui.visible('BTN_REMOTE', caps[2]); ['BTN_ADDSRC', 'BTN_JF', 'BTN_XT'].forEach((b) => ui.visible(b, caps[5])); ui.visible('BTN_LIB', caps[3]); ui.visible('BTN_REPEAT', caps[4]); }
             const p = model.state === 'playing' ? 'Pause' : 'Play';
             if (p !== lastPlay) { lastPlay = p; ui.text('BTN_PLAY', translate(p)); }
             const rp = repeatOn() ? 'Repeat on' : 'Repeat off';

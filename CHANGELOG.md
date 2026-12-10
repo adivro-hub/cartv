@@ -1,5 +1,12 @@
 # Changelog
 
+## App 0.3.0 and service 0.3.0
+
+- Sources and accounts typed on the iDrive, for a car with no Wi-Fi hotspot: the menu's **Add M3U or stream
+  (keyboard)**, **Connect Jellyfin (keyboard)** and **Connect IPTV (keyboard)** open the car's keyboard for each field
+  (parked only). The service checks them as it checks the phone page's; a password goes only to the helper, never to a
+  log, and five refused sign-ins in ten minutes make the next one wait.
+
 ## App 0.2.1 and service 0.2.1
 
 - English: the app follows the car's language by default (Language: Auto; it was Romanian). A car in Romanian shows
