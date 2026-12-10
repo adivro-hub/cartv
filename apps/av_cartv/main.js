@@ -2283,23 +2283,7 @@ mgu.run({
             labels(); info(); openFeed();
             dirty = true;
         }
-        // CarTV: the audio chain test (service probe.js, kind chain): two whole 20 s tone files, the second given at the
-        // first's end, the gap between them measured; its progress on the page's note and in the menu's info line
-        let probeSeen = '', probeIv = null;
-        function chainTest() {
-            settings.set('chain_test', 'off');
-            if (!model.runProbe || !model.runProbe('chain')) { flash('Testul nu porneşte: opreşte canalul / serviciul nu răspunde'); return; }
-            if (probeIv) clearInterval(probeIv);
-            probeIv = setInterval(() => {
-                const p = model.probe;
-                if (!p) { clearInterval(probeIv); probeIv = null; return; }
-                const t = 'Test lanţ: ' + (p.done ? (p.ok ? 'OK - ' : 'EŞUAT - ') : '') + p.text;
-                if (t !== probeSeen) { probeSeen = t; flash(t); ui.text('MAIN_INFO', t, 0, 'Text', { literal: true }); }
-                if (p.done) { clearInterval(probeIv); probeIv = null; }
-            }, 1000);
-        }
         if (settings.onChange) settings.onChange((key) => {
-            if (key === 'chain_test' && settings.get('chain_test') === 'go') { chainTest(); return; }
             if (key === 'language') relang();
             if (key !== 'video_driving') return;
             if (settings.get('video_driving') !== true) { riskAgreed = false; if (mode === 'risk' && riskAsk) { riskAsk = false; goBack(riskFrom); } }

@@ -1,5 +1,9 @@
 # Changelog
 
+## App 0.1.1
+
+- The audio chain test (a developer setting) is gone from Settings.
+
 ## App 0.1.0 and service 0.1.0
 
 The first CarTV.

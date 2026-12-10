@@ -250,7 +250,6 @@
   "Previous channel": "Canalul anterior",
   "Next channel": "Canalul următor",
   "Entertainment": "Divertisment",
-  "Audio chain test: two 20 s pieces, the gap between them (~55 s, nothing playing)": "Test lanţ audio: două bucăţi de 20 s, pauza dintre ele (~55 s, cu nimic pornit)",
   "The head unit's clock is wrong (it says {date}). TV Live is skipping the certificate date check so channels still play. While the clock is wrong, the security of the app and of your car can be compromised. Set the car's date and time to fix it.": "Ceasul unităţii e greşit (arată {date}). Aplicaţia sare peste verificarea datei certificatelor ca posturile să meargă în continuare. Cât timp ceasul e greşit, securitatea aplicaţiei şi a maşinii poate fi compromisă. Setează data şi ora maşinii ca să rezolvi.",
   "Video while driving is only for passengers, in a car coded for video in motion. The driver must never watch it. Follow the law where you drive. You use this setting at your own risk: the authors of TV Live are not responsible for any misuse, accident, fine or damage.": "Video în mers e doar pentru pasageri, într-o maşină codată pentru video în mers. Şoferul nu trebuie să se uite niciodată. Respectă legea locului în care conduci. Foloseşti setarea pe riscul tău: autorii aplicaţiei nu răspund pentru folosire greşită, accidente, amenzi sau pagube.",
   "TV Live": "TV Live",
