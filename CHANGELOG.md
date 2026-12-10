@@ -1,7 +1,8 @@
 # Changelog
 
-## App 0.1.1
+## App 0.1.1 and service 0.1.1
 
+- Jellyfin: a film or episode with no Romanian subtitles gets the English ones (the plain track before SDH or forced).
 - The audio chain test (a developer setting) is gone from Settings.
 
 ## App 0.1.0 and service 0.1.0

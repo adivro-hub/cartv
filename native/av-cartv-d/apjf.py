@@ -28,6 +28,27 @@ PATH_RE = re.compile(r'^/jf/([0-9a-f]{32})$')
 SERVER_RE = re.compile(r'^https?://[A-Za-z0-9.\-]{1,200}(?::\d{1,5})?$')
 CLIENT, VERSION = 'CarTV BMW', '0.1.0'
 ROMANIAN = ('rum', 'ron', 'rom', 'ro')
+ENGLISH = ('eng', 'en')
+
+
+def pick_sub(streams):
+    """the subtitle to burn in: Romanian, else English; a full one before a forced one (only the foreign lines) or
+    one for the hard of hearing (SDH), the file's default first -> its Index or None"""
+    best = None
+    for s in streams or []:
+        if s.get('Type') != 'Subtitle' or s.get('Index') is None:
+            continue
+        lang = (s.get('Language') or '').lower()
+        tier = 0 if lang in ROMANIAN else 1 if lang in ENGLISH else None
+        if tier is None:
+            continue
+        title = ' '.join(str(s.get(k) or '') for k in ('Title', 'DisplayTitle')).lower()
+        sdh = bool(s.get('IsHearingImpaired')) or 'sdh' in title or 'hearing' in title
+        forced = bool(s.get('IsForced')) or 'forced' in title
+        key = (tier, forced, sdh, not s.get('IsDefault'))
+        if best is None or key < best[0]:
+            best = (key, s.get('Index'))
+    return best[1] if best else None
 BITRATE = {360: 800000, 480: 1500000, 720: 3000000}
 LIMIT = 200          # films / series per section
 EXPLORE = 'acasa'
@@ -220,8 +241,7 @@ class Server:
             raise LookupError('unavailable: this film is no longer on the Jellyfin server')
         it = self.req(f"/Users/{self.cfg['user']}/Items/{guid}", {'Fields': 'MediaStreams'})
         streams = it.get('MediaStreams') or []
-        sub = next((s.get('Index') for s in streams if s.get('Type') == 'Subtitle'
-                    and (s.get('Language') or '').lower() in ROMANIAN), None)
+        sub = pick_sub(streams)   # Romanian, else English
         audio_idx = next((s.get('Index') for s in streams if s.get('Type') == 'Audio' and s.get('IsDefault')), None)
         h = min((x for x in BITRATE if x >= min(height or 720, 720)), default=720)
         play = secrets.token_hex(8)

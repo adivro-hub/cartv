@@ -226,6 +226,11 @@ def main():
         sys.path.insert(0, HERE)
         import apfetch as AF
         sys.path.pop(0)
+        S = lambda i, lang, **kw: dict(Type='Subtitle', Index=i, Language=lang, **kw)
+        check(J.pick_sub([S(2, 'eng'), S(3, 'rum'), S(4, 'fre')]) == 3, 'subtitle: Romanian first')
+        check(J.pick_sub([S(2, 'eng', Title='SDH'), S(3, 'eng'), S(4, 'ger')]) == 3, 'subtitle: no Romanian -> English, the plain one before SDH')
+        check(J.pick_sub([S(2, 'eng', IsForced=True), S(3, 'eng', IsHearingImpaired=True)]) == 3, 'subtitle: a forced one last')
+        check(J.pick_sub([S(2, 'ger'), dict(Type='Audio', Index=1, Language='rum')]) is None, 'subtitle: none in Romanian or English -> none')
         check(AF.jf_head_due(61000, 2096000, 1.0) and not AF.jf_head_due(59000, 2096000, 1.0), 'head: 60 s from 0')
         check(not AF.jf_head_due(870000, 2096000, 10.0, 819000) and AF.jf_head_due(880000, 2096000, 10.0, 819000),
               'head: a resume at 819 s needs 879 s of sound')
