@@ -96,7 +96,7 @@ const ID_PATHS = ['shorts', 'live', 'embed', 'v'];
 function defaults(o) {
     return {
         remoteSock: '/run/av-cartv-d/remote.sock',
-        remotePort: 8474,                 // (the Store's phone page has 8470)
+        remotePort: 8476,                 // (the Store's phone page has 8470)
         remoteIface: 'wlan_bridge',       // the car's own hotspot
         remoteMs: 60 * 60000,             // off by itself this long after it was turned on or last used
         remotePollMs: 5000,               // the hotspot's address looked at this often
