@@ -232,6 +232,7 @@ Daemon → app:
 - `{"ev":"results","q","items":[tile],"shows":[tile]}`: an AntenaPlay tile is `{id, kind:"episode"|"show", title, url, date}`.
 - `{"ev":"ap_explore","which","sections"}`, `{"ev":"ap_show","url","title","items"}`, `{"ev":"ap_session","signed_in"}`: above.
 - `{"ev":"jf_session","signed_in":true}` (0.10.0, cap `jellyfin`): the phone page signed the car in to the Jellyfin server (`ap_explore` `acasa` lists it).
+- `{"ev":"xt_session","signed_in":true}` (CarTV 0.1.0, cap `xtream`): the phone page signed the car in to an Xtream Codes account (`ap_explore` `xtream` lists its categories, `ap_show` `/xt/<category>` its channels, played as channels `x-<stream id>`).
 - `{"ev":"thumb","id","w","h","rgba":"<base64 w*h*4 bytes>"}` (320x180; 160x90 from caches older than 0.1.6; the size comes
   from the length; a 320x180 line is ~307 kB).
 - `{"ev":"error","msg"}` (with `cmd` for a command not implemented yet). A play that failed carries `"offline":true` when
