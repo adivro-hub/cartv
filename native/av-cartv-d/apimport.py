@@ -334,7 +334,7 @@ def run(f, d, title):
     write_audio(f, a, d, prog)
     frames, max_ms, w, h = write_video(f, v, d, prog)
     with open(os.path.join(d, 'meta.json.tmp'), 'w') as m:
-        json.dump({'title': title, 'channel': 'De pe telefon', 'duration_s': dur_s, 'w': w, 'h': h, 'rotation': v['rotation'],
+        json.dump({'title': title, 'channel': 'From the phone', 'duration_s': dur_s, 'w': w, 'h': h, 'rotation': v['rotation'],
                    'local': True}, m)
     os.replace(os.path.join(d, 'meta.json.tmp'), os.path.join(d, 'meta.json'))
     emit(ev='done', duration_s=dur_s, frames=frames, w=w, h=h, rotation=v['rotation'])

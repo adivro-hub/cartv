@@ -49,7 +49,7 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.2.0';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.2.1';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
 const BUILT = '2026-12-10';
@@ -3044,7 +3044,7 @@ Daemon.prototype.startImport = function (up, fd) {
         this.prune();
     };
     try {
-        this.writeSaved(id, { title: up.title, channel: 'De pe telefon', duration_s: null, at: Date.now(), local: true, importing: true });
+        this.writeSaved(id, { title: up.title, channel: 'From the phone', duration_s: null, at: Date.now(), local: true, importing: true });
         mkdirp(dir);
         fs.chmodSync(dir, VIDEO_DIR_MODE);
         this.chownFetch(dir);
@@ -4271,9 +4271,9 @@ Daemon.prototype.tvSearch = function (q) {
     if (!words.length) return [];
     const hit = (c) => { const n = fold(c.name); return words.every((w) => n.indexOf(w) >= 0); };
     const official = this.channels().list.filter(hit).map((ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80),
-        meta: ch.not_247 ? 'nu 24/7' : String(ch.variant && ch.variant.resolution || ''), group: String(ch.group || '') }));
+        meta: ch.not_247 ? 'not 24/7' : String(ch.variant && ch.variant.resolution || ''), group: String(ch.group || '') }));
     const mine = this.mine().filter(hit).map((ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80),
-        meta: ch.group ? String(ch.group) : 'adăugat de tine', group: 'mine' }));
+        meta: ch.group ? String(ch.group) : 'added by you', group: 'mine' }));
     return official.concat(mine).slice(0, FEED_MAX);
 };
 // "Sursele mele" as shelves of at most MINE_ROW: by the playlist's group-title where it has one (its first appearance's
@@ -4282,18 +4282,18 @@ const MINE_ROW = 40;
 Daemon.prototype.mineShelves = function (whole) {   // whole: one section a group, not shelves of MINE_ROW (the TV guide)
     const mine = this.mine();
     if (!mine.length) return [];
-    const tile = (ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80), meta: ch.group ? String(ch.group) : 'adăugat de tine', group: 'mine' });
+    const tile = (ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80), meta: ch.group ? String(ch.group) : 'added by you', group: 'mine' });
     const out = [], groups = {}, order = [], loose = [];
     mine.forEach((c) => { if (c.group) { if (!groups[c.group]) { groups[c.group] = []; order.push(c.group); } groups[c.group].push(c); } else loose.push(c); });
     const chunks = (list) => { const r = [], n = whole ? MINE_MAX : MINE_ROW; for (let i = 0; i < list.length; i += n) r.push(list.slice(i, i + n)); return r; };
-    order.forEach((g) => chunks(groups[g]).forEach((part, i, all) => out.push({ title: 'Sursele mele: ' + g + (all.length > 1 ? ' (' + (i + 1) + ')' : ''), items: part.map(tile) })));
+    order.forEach((g) => chunks(groups[g]).forEach((part, i, all) => out.push({ title: 'My sources: ' + g + (all.length > 1 ? ' (' + (i + 1) + ')' : ''), items: part.map(tile) })));
     if (loose.length) {
         const sorted = loose.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ro', { sensitivity: 'base' }));
         const parts = chunks(sorted), first = (c) => (String(c.name || '?').trim()[0] || '?').toUpperCase();
-        if (whole || (parts.length === 1 && !order.length)) out.push({ title: 'Sursele mele', items: parts[0].map(tile) });
+        if (whole || (parts.length === 1 && !order.length)) out.push({ title: 'My sources', items: parts[0].map(tile) });
         else parts.forEach((part) => {
             const a = first(part[0]), z = first(part[part.length - 1]);
-            out.push({ title: 'Sursele mele: ' + (a === z ? a : a + '–' + z), items: part.map(tile) });
+            out.push({ title: 'My sources: ' + (a === z ? a : a + '–' + z), items: part.map(tile) });
         });
     }
     return out;
@@ -4311,7 +4311,7 @@ Daemon.prototype.tvPage = function (which) {
     const sections = TV_PAGES[which].map((cat) => ({
         title: names[cat] || cat,
         items: c.list.filter((ch) => ch.category === cat).map((ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80),
-            meta: ch.not_247 ? 'nu 24/7' : String(ch.variant && ch.variant.resolution || ''), group: String(ch.group || '') })),
+            meta: ch.not_247 ? 'not 24/7' : String(ch.variant && ch.variant.resolution || ''), group: String(ch.group || '') })),
     })).filter((x) => x.items.length);
     if (which === 'seriale' || which === 'tv') sections.unshift(...this.mineShelves(which === 'tv'));
     return this.emit({ ev: 'ap_explore', which: which, sections: sections });

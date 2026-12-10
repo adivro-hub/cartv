@@ -1,5 +1,15 @@
 # Changelog
 
+## App 0.2.1 and service 0.2.1
+
+- English: the app follows the car's language by default (Language: Auto; it was Romanian). A car in Romanian shows
+  Romanian, any other language English. The service's own words (My sources, the Jellyfin shelves, IPTV's categories,
+  "From the phone") are sent in English and shown in the car's language; the last Romanian-only texts in the app are
+  translated.
+- IPTV looks like TV live: the account's categories in a column at the left, the channels of the one picked as cards
+  (asked of the server as you pick it). Channel cards with no broadcaster colour get one by their name, and the
+  initials skip a country prefix ("RO: ", "|UK| ").
+
 ## App 0.2.0 and service 0.2.0
 
 A new look, away from RideTube's.

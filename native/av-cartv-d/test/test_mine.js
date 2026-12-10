@@ -44,11 +44,11 @@ d.emit = (o) => evs.push(o);
     await ok('the TV page: Sursele mele first; a source plays like a channel', async () => {
         await d.apExplore('seriale', false);
         const pg = evs.filter((e) => e.ev === 'ap_explore').pop();
-        assert.strictEqual(pg.sections[0].title, 'Sursele mele');
+        assert.strictEqual(pg.sections[0].title, 'My sources');
         assert.deepStrictEqual(pg.sections[0].items.map((x) => x.id + ' ' + x.title), ['u-1 Canal A', 'u-2 Canal B', 'u-3 Canalul meu']);
         assert.strictEqual(d.channel('u-3').master_url, 'https://x.invalid/one.m3u8');
         await d.apExplore('emisiuni', false);
-        assert.ok(!evs.filter((e) => e.ev === 'ap_explore').pop().sections.some((s) => s.title === 'Sursele mele'), 'on the TV page only');
+        assert.ok(!evs.filter((e) => e.ev === 'ap_explore').pop().sections.some((s) => s.title === 'My sources'), 'on the TV page only');
     });
     await ok('one removed (the player); an unknown one refused; the app told through onLine', async () => {
         evs.length = 0;
@@ -89,11 +89,11 @@ d.emit = (o) => evs.push(o);
         d.clearSources();
         assert.deepStrictEqual(await d.addSource('https://x.invalid/big.m3u', ''), { ok: true, added: 95, n: 95 });
         const sh = d.mineShelves();
-        assert.deepStrictEqual(sh.map((x) => x.title + ' ' + x.items.length), ['Sursele mele: News 5', 'Sursele mele: A–J 40', 'Sursele mele: K–W 40', 'Sursele mele: W–Z 10']);
+        assert.deepStrictEqual(sh.map((x) => x.title + ' ' + x.items.length), ['My sources: News 5', 'My sources: A–J 40', 'My sources: K–W 40', 'My sources: W–Z 10']);
         assert.strictEqual(sh.reduce((n, x) => n + x.items.length, 0), 95, 'every source on a shelf');
         assert.ok(sh.every((x) => x.items.length <= 40));
         // CarTV 0.2's TV guide: one section a group (its left column), the rest one section
-        assert.deepStrictEqual(d.mineShelves(true).map((x) => x.title + ' ' + x.items.length), ['Sursele mele: News 5', 'Sursele mele 90']);
+        assert.deepStrictEqual(d.mineShelves(true).map((x) => x.title + ' ' + x.items.length), ['My sources: News 5', 'My sources 90']);
         d.clearSources();
     });
     fs.rmSync(tmp, { recursive: true, force: true });

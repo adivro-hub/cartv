@@ -4,7 +4,7 @@
  * words the car's renderer gets), with made-up channels and Jellyfin items. No SDK, no car.
  *
  *   python kit/tools/build.py av_cartv      (stages dist/av_cartv; the SDK step may fail without oap-sdk: fine)
- *   node tools/preview.js [outDir]           -> outDir/tv.png, acasa.png, show.png (default preview/)
+ *   node tools/preview.js [outDir] [--lang=en_GB]   -> outDir/tv.png, acasa.png, iptv.png (default preview/; the car in Romanian)
  */
 const fs = require('fs');
 const net = require('net');
@@ -13,7 +13,8 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const stage = path.join(ROOT, 'dist', 'av_cartv');
-const out = path.resolve(process.argv[2] || path.join(ROOT, 'preview'));
+const args = process.argv.slice(2), lang = (args.find((a) => /^--lang=/.test(a)) || '--lang=ro_RO').slice(7);   // --lang=en_GB: the car in English
+const out = path.resolve(args.filter((a) => !/^--/.test(a))[0] || path.join(ROOT, 'preview'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!fs.existsSync(path.join(stage, 'source', 'javascript', 'app.js'))) { console.error('first: python kit/tools/build.py av_cartv'); process.exit(1); }
 
@@ -52,11 +53,16 @@ const TV = [
 const ep = (id, title, meta, extra) => Object.assign({ id: 'j' + id, kind: 'episode', title, url: '/jf/' + id, date: meta }, extra || {});
 const show = (id, title, meta) => ({ id: 's' + id.slice(1), kind: 'show', title, url: '/jf/s' + id, date: meta });
 const ACASA = [
-    { title: 'Continua vizionarea', items: [ep('9000000001', 'S1 E8 | No No Monsters', 'Matlock', { duration_s: 2580 }), ep('9000000002', 'S1 E3 | The Rest of the World', 'Trinity', { duration_s: 3100 })] },
-    { title: 'Urmatorul episod', items: [ep('9000000003', 'S4 E2 | Episodul 2', 'Sex Education'), ep('9000000004', 'S1 E4 | Our Greatest Act of Violence', 'Trinity')] },
-    { title: 'Seriale', items: [show('9000000011', 'Matlock', '2024'), show('9000000012', 'Trinity', '2026'), show('9000000013', 'Sex Education', '2019')] },
-    { title: 'Adaugate recent', items: [ep('9000000021', 'S4 E8 | Episodul 8', 'Sex Education'), ep('9000000022', 'S1 E19 | Tricks of the Trade', 'Matlock'), ep('9000000023', 'S1 E7 | Bigger Than Countries', 'Trinity')] },
+    { title: 'Continue watching', items: [ep('9000000001', 'S1 E8 | No No Monsters', 'Matlock', { duration_s: 2580 }), ep('9000000002', 'S1 E3 | The Rest of the World', 'Trinity', { duration_s: 3100 })] },
+    { title: 'Next up', items: [ep('9000000003', 'S4 E2 | Episodul 2', 'Sex Education'), ep('9000000004', 'S1 E4 | Our Greatest Act of Violence', 'Trinity')] },
+    { title: 'Series', items: [show('9000000011', 'Matlock', '2024'), show('9000000012', 'Trinity', '2026'), show('9000000013', 'Sex Education', '2019')] },
+    { title: 'Recently added', items: [ep('9000000021', 'S4 E8 | Episodul 8', 'Sex Education'), ep('9000000022', 'S1 E19 | Tricks of the Trade', 'Matlock'), ep('9000000023', 'S1 E7 | Bigger Than Countries', 'Trinity')] },
 ];
+
+// IPTV: the account's categories (show tiles /xt/<id>), a category's channels (x-<stream id>)
+const XT_CATS = ['RO | Stiri', 'RO | Generaliste', 'RO | Sport', 'RO | Filme', 'RO | Copii', 'UK | Entertainment', 'DE | Sport'];
+const XT = [{ title: 'Categories', items: XT_CATS.map((t, i) => ({ id: 's' + (900 + i), kind: 'show', title: t, url: '/xt/' + (10 + i) })) }];
+const XT_CH = ['Pro TV', 'Antena 1', 'Kanal D', 'Prima TV', 'Digi 24', 'Romania TV', 'TVR 1', 'National TV', 'Euforia'].map((t, i) => ({ id: 'x-' + (5000 + i), kind: 'channel', title: 'RO: ' + t, url: '/xt/11' }));
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cartv-pv-'));
@@ -78,7 +84,7 @@ const ACASA = [
     hu.ctx.hideButton = (id, hide) => disp.hideButton(id, hide);
     hu.ctx.onPageFocus = (fn) => { disp.onPageFocus = fn; };
     hu.ctx.focus = (k) => disp.focusPage(k);
-    hu.ctx.hmiLanguage = () => 'ro_RO';
+    hu.ctx.hmiLanguage = () => lang;
     hu.start();
     const until = async (f, what) => { for (let k = 0; k < 100; k++) { if (f()) return; await sleep(30); } throw new Error('waited for ' + what); };
     await until(() => d.conn, 'the app');
@@ -89,7 +95,8 @@ const ACASA = [
     let hue = 0;
     const answer = () => {
         d.got.splice(0).forEach((m) => {
-            if (m.cmd === 'ap_explore') d.send({ ev: 'ap_explore', which: m.which, sections: m.which === 'acasa' ? ACASA : TV });
+            if (m.cmd === 'ap_explore') d.send({ ev: 'ap_explore', which: m.which, sections: m.which === 'acasa' ? ACASA : m.which === 'xtream' ? XT : TV });
+            if (m.cmd === 'ap_show' && /^\/xt\//.test(m.url)) d.send({ ev: 'ap_show', url: m.url, title: 'RO | Stiri', items: XT_CH });
             if (m.cmd === 'thumb') d.send({ ev: 'thumb', id: m.id, w: 320, h: 180, rgba: picture(320, 180, HUES[hue++ % HUES.length]) });
         });
     };
@@ -111,6 +118,7 @@ const ACASA = [
     await frame();
     await tap('rail:tv'); snap('tv');
     await tap('rail:acasa'); snap('acasa');
+    await tap('rail:xtream'); snap('iptv');
     d.server.close();
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

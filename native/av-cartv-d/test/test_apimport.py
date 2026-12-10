@@ -106,7 +106,7 @@ try:
     types = [x[0] & 31 for x in H.nals(first)]
     check(types[:3] == [7, 8, 5], 'SPS, PPS, then the IDR in the first access unit (%r)' % types)
     meta = json.load(open(os.path.join(d, 'meta.json')))
-    check(meta['title'] == 'Film' and meta['channel'] == 'De pe telefon' and meta['duration_s'] == 1 and meta['local'] is True, 'meta.json: title, duration (%r)' % meta)
+    check(meta['title'] == 'Film' and meta['channel'] == 'From the phone' and meta['duration_s'] == 1 and meta['local'] is True, 'meta.json: title, duration (%r)' % meta)
     # audio.m4a: every sample, in order, the AAC entry kept
     am = moov_of(os.path.join(d, 'audio.m4a'))
     ts, te = Y.kid(am, 8, len(am), b'trak')

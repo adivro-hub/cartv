@@ -189,12 +189,12 @@ class Server:
                   'Limit': str(LIMIT)}
         resume = self.req(f'/Users/{u}/Items/Resume', {'MediaTypes': 'Video', 'Limit': '30', 'Fields': 'ImageTags,SeriesId'})
         nxt = self.req('/Shows/NextUp', {'UserId': u, 'Limit': '30', 'Fields': 'ImageTags,SeriesId'})
-        for title, items in (('Continua', (resume or {}).get('Items')), ('Urmatorul episod', (nxt or {}).get('Items')),
-                             ('Seriale', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Series',
+        for title, items in (('Continue watching', (resume or {}).get('Items')), ('Next up', (nxt or {}).get('Items')),
+                             ('Series', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Series',
                                                                             SortBy='SortName')).get('Items')),
-                             ('Filme', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Movie',
+                             ('Films', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Movie',
                                                                           SortBy='SortName')).get('Items')),
-                             ('Adaugate recent', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Movie,Episode',
+                             ('Recently added', self.req(f'/Users/{u}/Items', dict(common, IncludeItemTypes='Movie,Episode',
                                                                                      SortBy='DateCreated', SortOrder='Descending',
                                                                                      Limit='30')).get('Items'))):
             cards = [c for c in (self.card(it, ids) for it in (items or [])) if c]

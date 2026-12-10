@@ -61,7 +61,7 @@ const T = async (n, fn) => { try { await fn(); ok.push('ok   ' + n); } catch (e)
         assert.deepStrictEqual(u, { state: 'done', title: 'Vacanta la mare', pct: null, error: null, rotation: 0 });
         const items = d.libraryItems();
         assert.strictEqual(items.length, 1);
-        assert.deepStrictEqual(Object.assign({}, items[0], { id: 'x' }), { id: 'x', title: 'Vacanta la mare', channel: 'De pe telefon', duration_s: 10, ready: true, local: true });
+        assert.deepStrictEqual(Object.assign({}, items[0], { id: 'x' }), { id: 'x', title: 'Vacanta la mare', channel: 'From the phone', duration_s: 10, ready: true, local: true });
         const dir = path.join(cache, items[0].id);
         assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['audio.m4a', 'index.bin', 'meta.json', 'video.h264']);
         assert.strictEqual(fs.statSync(path.join(cache, 'thumbs', items[0].id + '.rgba')).size, 230400);

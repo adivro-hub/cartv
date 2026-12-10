@@ -132,14 +132,14 @@ mgu.run({
         // the Language setting: a catalog the package has, else Auto: the car's HMI language when there is a catalog
         // for it (ru_RU, zh_CN, fr_FR, nl_NL...), else the package's own (English; a zh-CN build's Chinese)
         const pickLanguage = () => {
-            const want = settings.get('language') || 'ro', have = languages();
+            const want = settings.get('language') || 'auto', have = languages();   // CarTV 0.2.1: the car's language by default
             if (want !== 'auto') return have.indexOf(want) >= 0 ? want : BAKED;
             const hmi = String((ctx.hmiLanguage && ctx.hmiLanguage()) || ''), tag = /^zh_CN/.test(hmi) ? 'zh-CN' : /^[a-z]{2}(?=[_-]|$)/.test(hmi) ? hmi.slice(0, 2) : null;
-            return tag && have.indexOf(tag) >= 0 ? tag : BAKED;
+            return tag && have.indexOf(tag) >= 0 ? tag : 'en';   // a car in a language with no catalog: English
         };
         setLanguage(pickLanguage());
         const hello = () => Object.assign({ app: APP_VERSION }, helloLang(getLanguage(), ctx.hmiLanguage && ctx.hmiLanguage(),
-            (settings.get('language') || 'ro') === 'auto'));
+            (settings.get('language') || 'auto') === 'auto'));
         let helloSent = JSON.stringify(hello());
         const parked = Parked.watch(ctx, log, { strict: true });
         const lock = driveLock(settings);   // Video while driving counts only once switched on while parked (yt.js)
@@ -193,7 +193,19 @@ mgu.run({
         let remote = null;   // the phone remote page (cap remote; below, with the other pages)
         ctl.on('up', () => { model.setConnected(true); openFeed(); changed(); });   // (the page shown: its category asked now)
         ctl.on('down', () => { model.setConnected(false); if (remote) remote.down(); changed(); });
+        // the service's own words (section titles, a tile's note) are English: in the car's language here
+        const TILE_NOTES = /^(added by you|not 24\/7)$/;
+        // a phone video's "channel" (the service's words; "De pe telefon" from a service before 0.2.1)
+        const chanName = (c) => (c === 'From the phone' || c === 'De pe telefon' ? whole('From the phone') : c);
+        const ownWords = (t) => { const x = /^My sources(: .*)?$/.exec(t); return x ? translate('My sources') + (x[1] || '') : whole(t); };
+        function localize(m) {
+            const fix = (items) => (Array.isArray(items) ? items : []).forEach((it) => { if (it && typeof it.meta === 'string' && TILE_NOTES.test(it.meta)) it.meta = whole(it.meta); });
+            if (m.ev === 'ap_explore' && Array.isArray(m.sections)) m.sections.forEach((sc) => { if (sc && typeof sc === 'object') { if (typeof sc.title === 'string') sc.title = ownWords(sc.title); fix(sc.items); } });
+            if (m.ev === 'results') fix(m.items);
+            if (m.ev === 'ap_show') fix(m.items);
+        }
         ctl.on('msg', (m) => {
+            localize(m);
             model.onMsg(m);
             if (m.ev === 'hello') model.loop(repeatOn());   // Repeat holds per connection on the service: said again on each hello
             if (remote) remote.onMsg(m);
@@ -1088,7 +1100,7 @@ mgu.run({
             const lines = wrap(cv, String(r.title || r.id));
             lines.forEach((l, k) => cv.text(l, x, y + TH + 32 + k * 30, 24, C.text, LITB));
             const my = y + TH + 32 + lines.length * 30 - 2;
-            const meta = [r.channel].concat(Array.isArray(r.meta) ? r.meta : []).filter((m) => typeof m === 'string' && m).join(' · ');
+            const meta = [chanName(r.channel)].concat(Array.isArray(r.meta) ? r.meta : []).filter((m) => typeof m === 'string' && m).join(' · ');
             if (r.ready === false) cv.text(fit(cv, dlText(r), 20, TW, LITB), x, my, 20, r.error ? '#ff8a80' : '#ffd27a', LITB);   // a download not on the car yet
             else if (meta) cv.text(fit(cv, meta, 20, TW, LIT), x, my, 20, C.dim, LIT);
         }
@@ -1116,15 +1128,18 @@ mgu.run({
             const meta = (Array.isArray(r.meta) ? r.meta : []).filter((m) => typeof m === 'string' && m).join(' · ');
             if (meta) cv.text(fit(cv, meta, 20, TW, LIT), x, y + TH + 60, 20, C.dim, LIT);
         }
+        // a channel with no broadcaster colour (IPTV, your own sources): one of these, by its name
+        const HASH_HUES = [['#1e3a5f', '#2f6db5'], ['#123d33', '#1f8a6c'], ['#4a1f3d', '#a03a7d'], ['#4a2e12', '#b8691f'], ['#2d2350', '#6a50c0'], ['#3d1a1a', '#b03a3a'], ['#173a45', '#2a90a8'], ['#33361a', '#8a9330']];
         /* CarTV 0.2: a channel in the TV guide - a card: its initials on its broadcaster's colour, the name, the group, LIVE */
         function drawGuideCard(cv, r, x, y, key) {
             const cur = r.id === model.id && model.active(), focus = key === focusKey;
             cv.roundRect(x, y, TW, TH, 14, focus ? C.hi : C.card);
             if (focus) cv.strokeRoundRect(x - 4, y - 4, TW + 8, TH + 8, 17, 4, '#ffffff');
             else if (cur) cv.strokeRoundRect(x - 2, y - 2, TW + 4, TH + 4, 15, 3, C.red);
-            const hue = GROUP_HUES[r.group] || ['#263238', '#455a64'], b = TH - 24, name = String(r.title || r.id);
+            const name = String(r.title || r.id), hue = GROUP_HUES[r.group] || HASH_HUES[Array.from(name).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % HASH_HUES.length], b = TH - 24;
             cv.gradientRect(x + 12, y + 12, b, b, [[0, hue[1]], [1, hue[0]]], 10);
-            const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]).join('').toUpperCase() || '?';
+            // (IPTV names start with a country, "RO: ", "|UK| ", "DE - ": the initials are the channel's)
+            const ini = name.replace(/^\s*(\|[A-Za-z]{2,3}\|\s*|[A-Za-z]{2,3}\s*[:|\-]\s*)(?=\S)/, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]).join('').toUpperCase() || '?';
             cv.text(ini, x + 12 + b / 2, y + 12 + b / 2 + 12, 32, '#ffffff', Object.assign({}, LITB, { align: 'center' }));
             const tx = x + b + 32, tw = TW - b - 44;
             cv.text(fit(cv, name, 26, tw, LITB), tx, y + 44, 26, '#ffffff', LITB);
@@ -1184,34 +1199,54 @@ mgu.run({
             ({ X0, RAIL_W, TW, TH, PITCH, TILE_H, PER_ROW } = Object.assign({}, was, o)); GUIDE = !!o.GUIDE;
             try { fn(); } finally { ({ X0, RAIL_W, TW, TH, PITCH, TILE_H, PER_ROW, GUIDE } = was); }
         }
-        const plainTv = PAGES.tv, plainAcasa = PAGES.acasa;
-        let tvCat = 0;
-        const catName = (t) => String(t || '').replace(/^Sursele mele: /, '') || translate('My sources');
+        const plainTv = PAGES.tv, plainAcasa = PAGES.acasa, plainXt = PAGES.xtream;
+        const pick = { tv: 0, xtream: 0 };   // the category picked on each guide page
+        const catName = (t) => String(t || '').replace(/^(My sources|Sursele mele): /, '').replace(new RegExp('^' + translate('My sources').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': '), '') || translate('My sources');
+        // a guide: cats [{title, n}] a column at the left (as many as fit; the one picked kept in view), the channels
+        // of the one picked as cards at its right (items; null: msg in their place). which: the page (tv | xtream)
+        function drawGuide(cv, which, cats, items, msg) {
+            const bottom = H + (cv.own ? cv.extra : 0), sel = pick[which] = Math.max(0, Math.min(cats.length - 1, pick[which]));
+            const LX = X0 - 16, LW = 270, rh = 56, fitN = Math.max(1, Math.floor((bottom - TOP - 8) / rh));
+            const first = Math.max(0, Math.min(cats.length - fitN, sel - fitN + 1));
+            cats.slice(first, first + fitN).forEach((ct, k) => {
+                const i = first + k, y = TOP + k * rh, on = i === sel, key = which + 'c:' + i, focus = key === focusKey;
+                if (on || focus) cv.roundRect(LX, y + 4, LW, rh - 8, 12, focus ? '#2a3445' : C.hi);
+                if (on) cv.roundRect(LX, y + 16, 5, rh - 32, 2.5, C.red);
+                if (focus) cv.strokeRoundRect(LX - 2, y + 2, LW + 4, rh - 4, 13, 3, '#ffffff');
+                const n = ct.n === undefined ? '' : String(ct.n), nw = n ? cv.textWidth(n, 20, LIT) : 0;
+                cv.text(fit(cv, ct.title, 24, LW - nw - 48, on ? LITB : LIT), LX + 22, y + rh / 2 + 9, 24, on ? '#ffffff' : C.text, on ? LITB : LIT);
+                if (n) cv.text(n, LX + LW - 16, y + rh / 2 + 8, 20, C.dim, { literal: true, align: 'right' });
+                if (cv.own) cv.target(LX, y + 2, LW, rh - 4, () => { if (pick[which] !== i) { pick[which] = i; vs(which).sy = 0; dirty = true; } }, key, 12);
+            });
+            const gx = LX + LW + 28, gw = W - 24 - gx, per = 3, pitch = Math.floor(gw / per);
+            if (!items) {
+                cv.text(fit(cv, msg || '', 26, gw - 40, LIT), gx + gw / 2, TOP + 150, 26, C.dim, { literal: true, align: 'center' });
+                return;
+            }
+            inPart({ X0: gx, RAIL_W: gx - 14, PER_ROW: per, PITCH: pitch, TW: pitch - 20, TH: 112, TILE_H: 112, GUIDE: true },
+                () => drawPage(cv, [{ title: null, items, grid: true }]));
+        }
         PAGES.tv = (cv) => {
             const c = model.cats.tv;
             if (!model.connected || !c || !c.sections.length) {
                 if (model.connected && c && !c.loading && !c.error) return say(cv, translate('No channels yet'), translate('Add M3U lists or streams from the phone remote (menu, Phone remote)'));
                 return plainTv(cv);
             }
-            const secs = c.sections, bottom = H + (cv.own ? cv.extra : 0);
-            tvCat = Math.max(0, Math.min(secs.length - 1, tvCat));
-            // the categories, a column at the left (as many as fit; the one picked kept in view)
-            const LX = X0 - 16, LW = 270, rh = 56, fitN = Math.max(1, Math.floor((bottom - TOP - 8) / rh));
-            const first = Math.max(0, Math.min(secs.length - fitN, tvCat - fitN + 1));
-            secs.slice(first, first + fitN).forEach((sc, k) => {
-                const i = first + k, y = TOP + k * rh, on = i === tvCat, key = 'tvc:' + i, focus = key === focusKey;
-                if (on || focus) cv.roundRect(LX, y + 4, LW, rh - 8, 12, focus ? '#2a3445' : C.hi);
-                if (on) cv.roundRect(LX, y + 16, 5, rh - 32, 2.5, C.red);
-                if (focus) cv.strokeRoundRect(LX - 2, y + 2, LW + 4, rh - 4, 13, 3, '#ffffff');
-                const n = String(sc.items.length), nw = cv.textWidth(n, 20, LIT);
-                cv.text(fit(cv, catName(sc.title), 24, LW - nw - 48, on ? LITB : LIT), LX + 22, y + rh / 2 + 9, 24, on ? '#ffffff' : C.text, on ? LITB : LIT);
-                cv.text(n, LX + LW - 16, y + rh / 2 + 8, 20, C.dim, { literal: true, align: 'right' });
-                if (cv.own) cv.target(LX, y + 2, LW, rh - 4, () => { if (tvCat !== i) { tvCat = i; vs('tv').sy = 0; dirty = true; } }, key, 12);
-            });
-            // the channels of that category, cards four a row
-            const gx = LX + LW + 28, gw = W - 24 - gx, per = 3, pitch = Math.floor(gw / per);
-            inPart({ X0: gx, RAIL_W: gx - 14, PER_ROW: per, PITCH: pitch, TW: pitch - 20, TH: 112, TILE_H: 112, GUIDE: true },
-                () => drawPage(cv, [{ title: null, items: secs[tvCat].items, grid: true }]));
+            const secs = c.sections;
+            drawGuide(cv, 'tv', secs.map((sc) => ({ title: catName(sc.title), n: sc.items.length })), (secs[Math.min(pick.tv, secs.length - 1)] || secs[0]).items);
+        };
+        // IPTV: the account's categories at the left; the one picked asked of the server (ap_show) as it is picked
+        PAGES.xtream = (cv) => {
+            const c = model.cats.xtream;
+            if (!model.connected || !c || !c.sections.length) return plainXt(cv);
+            const cats = [].concat(...c.sections.map((sc) => sc.items)).filter((r) => r.kind === 'show');
+            if (!cats.length) return plainXt(cv);
+            const t = cats[Math.max(0, Math.min(cats.length - 1, pick.xtream))];
+            const sh = model.show && model.show.url === t.url ? model.show : null;
+            if (!sh || (sh.error && Date.now() - sh.t > 30000)) model.openShow(t);
+            const items = sh && sh.items.length ? sh.items : null;
+            drawGuide(cv, 'xtream', cats.map((r) => ({ title: r.title })), items,
+                !sh || sh.loading ? message('Loading {name}...', { name: t.title }) : sh.error ? apError(sh.error) : translate('No channels yet'));
         };
         PAGES.acasa = (cv) => {
             const c = model.cats.acasa;
@@ -1452,8 +1487,8 @@ mgu.run({
             cv.text(fit(cv, msg, 34, 1360, LIT), browsing() ? MID : W / 2, 290, 34, '#ffffff', { literal: true, align: 'center' });
             if (sub) cv.text(fit(cv, sub, 24, 1360, LIT), browsing() ? MID : W / 2, 336, 24, C.dim, { literal: true, align: 'center' });
         }
-        let OFF = 'Serviciul CarTV (av-cartv-d) nu rulează';
-        let OFF2 = 'Instalează serviciul CarTV (av-cartv-d) din MGU Store';
+        let OFF = whole('The CarTV service (av-cartv-d) is not running');
+        let OFF2 = whole('Install the CarTV service (av-cartv-d) from the MGU Store');
         PAGES.health = require('./health')({ model, say, fit, t: whole, message: whole, count, C, focus: () => focusKey, edge: () => (FILL ? RX === 0 : null), get X0() { return X0; }, get TOP() { return TOP; }, H, W, get OFF() { return OFF; }, get OFF2() { return OFF2; } });
         remote = require('./remote')({ model, send: (o) => ctl.send(o), changed, lang: getLanguage, say, fit, t: whole, message: whole, C, QR, focus: () => focusKey, get X0() { return X0; }, get TOP() { return TOP; }, H, W, get OFF() { return OFF; }, get OFF2() { return OFF2; } });
         PAGES.remote = remote.draw;
@@ -1670,7 +1705,7 @@ mgu.run({
                 cv.gradientRect(BOX.x, BOX.y, BOX.w, 130, [[0, '#000000d0'], [1, '#00000000']]);
                 const it = model.item(model.id);
                 cv.text(fit(cv, model.title, 30, BOX.w - 60, LITB), BOX.x + 30, BOX.y + 48, 30, '#ffffff', LITB);
-                if (it && it.channel) cv.text(fit(cv, it.channel, 22, BOX.w - 60, LIT), BOX.x + 30, BOX.y + 82, 22, '#cccccc', LIT);
+                if (it && it.channel) cv.text(fit(cv, chanName(it.channel), 22, BOX.w - 60, LIT), BOX.x + 30, BOX.y + 82, 22, '#cccccc', LIT);
             }
             let mid = null;
             if (!model.connected) mid = translate('The RideTube service (av-cartv-d) is not running');
@@ -1682,7 +1717,7 @@ mgu.run({
                 cv.text(Math.round(p) + '%', cx, cy - 10, 30, '#ffffff', { literal: true, font: 'bold', align: 'center' });
                 cv.text(prepText(), cx, cy + 82, 26, '#dddddd', { literal: true, align: 'center' });
             } else if (model.state === 'error') mid = translate('Error: ') + (model.error ? whole(model.error) : translate('playback stopped'));
-            else if (!model.active()) mid = model.state === 'ended' ? translate('Finished') : 'Alege un canal';
+            else if (!model.active()) mid = model.state === 'ended' ? translate('Finished') : whole('Pick a channel');
             else if (noVideo()) mid = translate('Video stops while driving - the sound plays on');
             else if (!cv.place || !gpu()) mid = translate('The picture needs the GPU renderer (mgu-render) - the sound plays');
             else if (!videoShown) mid = translate('Starting the picture...');
@@ -1827,7 +1862,7 @@ mgu.run({
             cv.roundRect(x, y - 30, lw, 34, 8, '#cc0000');
             cv.text(lt, x + 11, y - 6, 22, '#ffffff', LITB);
             const b = Math.round((model.behind || 0) / 1000);
-            if (b > 0) cv.text('cu ' + b + ' s în urmă', x + lw + 14, y - 6, 22, '#dddddd', LIT);
+            if (b > 0) cv.text(whole('{seconds} s behind', { seconds: b }), x + lw + 14, y - 6, 22, '#dddddd', LIT);
         }
         function drawFull(cv) {
             const pl = cv.place, s = pl.scale, FW = pl.w / s, SH = pl.h / s, dx = pl.ox / s, dy = pl.oy / s;
@@ -1958,8 +1993,8 @@ mgu.run({
             if (up) {
                 mid = message('Up next in {seconds} s: {title}', { seconds: Math.max(1, Math.ceil((nextAt - Date.now()) / 1000)), title: up.title || up.id });
                 ctl('ov:play', cx, cy, 58, () => { nextAt = 1; }, (c) => tri(cv, cx + 5, cy, 46, c));
-            } else if (!act && model.state !== 'error') mid = model.state === 'ended' ? translate('Finished') : 'Alege un canal';
-            else if (model.live && model.buffering) mid = 'Se încarcă...';
+            } else if (!act && model.state !== 'error') mid = model.state === 'ended' ? translate('Finished') : whole('Pick a channel');
+            else if (model.live && model.buffering) mid = translate('Loading...');
             else if (noVideo()) mid = translate('Video stops while driving - the sound plays on');
             else if (!gpu()) mid = translate('The picture needs the GPU renderer (mgu-render) - the sound plays');
             else if (live && !videoShown) mid = translate('Starting the picture...');
@@ -2219,7 +2254,7 @@ mgu.run({
                         const TX = 160, tw = maxW - TX - 8, ls = [{ t: '', h: 12, g }];
                         paragraph(cv, v.title || v.id, 22, tw).slice(0, 2).forEach((t) => ls.push({ t: fit(cv, t, 22, tw, LIT), size: 22, c: '#ffffff', b: true, ind: TX, h: 30, g }));
                         const meta = [(Array.isArray(v.meta) ? v.meta : []).filter((s) => typeof s === 'string' && s).join(' • '), v.duration_s ? clock(v.duration_s * 1000) : ''].filter(Boolean).join('  ·  ');
-                        [v.channel, meta].forEach((s) => { if (s) ls.push({ t: fit(cv, s, 20, tw, LIT), size: 20, c: C.dim, ind: TX, h: 28, g }); });
+                        [chanName(v.channel), meta].forEach((s) => { if (s) ls.push({ t: fit(cv, s, 20, tw, LIT), size: 20, c: C.dim, ind: TX, h: 28, g }); });
                         const hh = ls.reduce((n, l) => n + l.h, 0);
                         ls.push({ t: '', h: Math.max(12, 105 - hh), g });   // (the picture's 81 px and its margins)
                         g.n = ls.length;
@@ -2374,8 +2409,8 @@ mgu.run({
             helloSent = JSON.stringify(hi);
             log.info('language ' + lang + ', YouTube ' + hi.lang + (hi.region ? '-' + hi.region : ''));
             model.relang(hi);
-            OFF = 'Serviciul CarTV (av-cartv-d) nu rulează';
-            OFF2 = 'Instalează serviciul CarTV (av-cartv-d) din MGU Store';
+            OFF = whole('The CarTV service (av-cartv-d) is not running');
+            OFF2 = whole('Install the CarTV service (av-cartv-d) from the MGU Store');
             OFFLINE = translate('The video service is not reachable - check the car\'s internet connection');
             suggestions = SUGGEST.map(translate);
             showSlots();

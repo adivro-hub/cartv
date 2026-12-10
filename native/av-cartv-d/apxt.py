@@ -134,7 +134,7 @@ class Account:
                 continue
             items.append({'kind': 'show', 'id': cat_id(cid), 'title': str(c.get('category_name') or cid)[:120],
                           'url': f'/xt/{cid}', 'img': None, 'date': None})
-        return [{'section': 'Categorii', 'items': items}] if items else []
+        return [{'section': 'Categories', 'items': items}] if items else []
 
     def show(self, path):
         m = PATH_RE.match(path)

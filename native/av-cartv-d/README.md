@@ -515,7 +515,7 @@ JSON block of the page that its script reads. The trust boundaries:
   most the size announced; then `upload_done`. Root opens the file (`O_NOFOLLOW`, a regular file of that size) and hands
   the fd to `apimport.py <cache/id>` run as the **fetch uid** (a stranger's file is never parsed by root), which writes
   `audio.m4a` (the AAC track, its own sample entry), `video.h264` + `index.bin` (H.264 to Annex-B, as ytfetch's
-  AnnexB) and `meta.json`. A `saved/<id>` marker `{local: true, channel: "De pe telefon"}` makes it a download: in the
+  AnnexB) and `meta.json`. A `saved/<id>` marker `{local: true, channel: "From the phone"}` makes it a download: in the
   Library, played with no network and with the app's settings (Video while driving too), kept until removed;
   `pumpDownload` never fetches one. One video at a time; the page reads the progress in `/api/status`'s `upload`.
   Refused, with the reason on the phone: HEVC, another video codec, sound that is not AAC, no sound (the player keeps

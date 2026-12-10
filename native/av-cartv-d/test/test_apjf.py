@@ -181,13 +181,13 @@ def main():
         # catalog
         code, evs, err = run(['catalog', 'explore', 'acasa'], cache)
         secs = {s['section']: s['items'] for s in evs[-1]['data']} if code == 0 else {}
-        check(list(secs) == ['Continua', 'Urmatorul episod', 'Seriale', 'Filme', 'Adaugate recent'], 'sections ' + str(list(secs)) + err[-300:])
-        ep1 = secs.get('Continua', [{}])[0]
+        check(list(secs) == ['Continue watching', 'Next up', 'Series', 'Films', 'Recently added'], 'sections ' + str(list(secs)) + err[-300:])
+        ep1 = secs.get('Continue watching', [{}])[0]
         check(ep1.get('id') == J.short_id(EP1) and len(ep1['id']) == 11 and ep1['url'] == f'/jf/{EP1}'
               and ep1['title'] == 'S1 E1 | The Boat' and ep1['date'] == 'Trinity | S1 E1', 'an episode card ' + str(ep1))
-        show = secs.get('Seriale', [{}])[0]
+        show = secs.get('Series', [{}])[0]
         check(show.get('kind') == 'show' and show['id'].isdigit() and len(show['id']) == 9 and show['url'] == f'/jf/{SERIES}', 'a series card')
-        ep2 = secs.get('Urmatorul episod', [{}])[0]
+        ep2 = secs.get('Next up', [{}])[0]
         check(ep2.get('img', '').endswith(f'/Items/{SERIES}/Images/Primary?maxWidth=480&quality=85&format=Jpg'),
               'an episode without a picture: the series poster')
         code, evs, _ = run(['catalog', 'show', f'/jf/{SERIES}'], cache)

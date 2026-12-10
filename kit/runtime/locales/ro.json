@@ -273,5 +273,16 @@
   "TV live": "TV live",
   "No channels yet": "Încă nu ai canale",
   "Add M3U lists or streams from the phone remote (menu, Phone remote)": "Adaugă liste M3U sau fluxuri din telecomanda de pe telefon (meniu, Telecomandă telefon)",
-  "My sources": "Sursele mele"
+  "My sources": "Sursele mele",
+  "added by you": "adăugat de tine",
+  "not 24/7": "nu 24/7",
+  "Next up": "Următorul episod",
+  "Films": "Filme",
+  "Recently added": "Adăugate recent",
+  "Categories": "Categorii",
+  "The CarTV service (av-cartv-d) is not running": "Serviciul CarTV (av-cartv-d) nu rulează",
+  "Install the CarTV service (av-cartv-d) from the MGU Store": "Instalează serviciul CarTV (av-cartv-d) din MGU Store",
+  "{seconds} s behind": "cu {seconds} s în urmă",
+  "Pick a channel": "Alege un canal",
+  "From the phone": "De pe telefon"
 }
