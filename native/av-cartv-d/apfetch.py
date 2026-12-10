@@ -209,8 +209,20 @@ def catalog_cmd(a):
             if not XT.signed_in:
                 Y.fail('xtream: not signed in, sign in from the phone remote')
             data = XT.explore() if kind == 'explore' else XT.show(arg)
-        elif kind == 'search' and a.xtream:
-            data = {'shows': [], 'episodes': XT.search(arg[:200]) if XT.signed_in else []}
+        elif kind == 'search' and a.own:   # CarTV: only the user's own sources, the films at home first
+            data = {'shows': [], 'episodes': []}
+            for name, src, fn in (('jf', JF, JF.search), ('xtream', XT, XT.search)):
+                if not src.signed_in:
+                    continue
+                try:
+                    r = fn(arg[:200])
+                    if isinstance(r, dict):
+                        data['shows'] += r['shows']
+                        data['episodes'] += r['episodes']
+                    else:
+                        data['episodes'] += r
+                except (OSError, ValueError, J.SignedOut, X.SignedOut) as e:
+                    print(f'{name} search: {e}', file=sys.stderr, flush=True)
         elif kind == 'explore':
             if arg not in C.EXPLORE:
                 Y.fail('catalog: explore emisiuni|seriale|filme|sport')
@@ -781,7 +793,7 @@ def main(argv=None):
     ap.add_argument('--start-ms', type=int, default=0)
     ap.add_argument('--video-only', action='store_true')
     ap.add_argument('--pages', type=int, default=0, help='catalog show: at most N pages of episodes (0: all)')
-    ap.add_argument('--xtream', action='store_true', help='catalog search: the Xtream account\'s channels')
+    ap.add_argument('--own', action='store_true', help='catalog search: only the user\'s own sources (Jellyfin, Xtream)')
     for x in ('--node', '--pyz', '--releases'):   # ytfetch.py's, which the daemon may still pass: unused here
         ap.add_argument(x)
     ap.add_argument('--uid', type=int)

@@ -3307,15 +3307,16 @@ Daemon.prototype.apShow = async function (url) {
 Daemon.prototype.search = async function (q) {
     q = typeof q === 'string' ? q.trim().slice(0, 200) : '';
     if (!q) return this.emit({ ev: 'error', msg: 'empty search' });
-    if (this.opts.tvPages !== false) {   // CarTV: the channels by name, then an Xtream account's (when signed in)
-        let xt = [];
+    if (this.opts.tvPages !== false) {   // CarTV: the channels by name, then the user's own sources (Jellyfin, Xtream: those signed in)
+        let eps = [], shows = [];
         try {
-            const r = await withTimeout(this.apRun('catalog', ['--xtream', '--', 'search', q]), 20000, 'xtream search');
-            const eps = (r.data && r.data.episodes) || [];
-            this.apRemember(eps);
-            xt = apItems(eps);
-        } catch (e) { if (!/not signed in/.test(e.message)) this.log('xtream search: ' + e.message); }
-        return this.emit({ ev: 'results', q: q, items: this.tvSearch(q).concat(xt).slice(0, FEED_MAX), shows: [] });
+            const r = await withTimeout(this.apRun('catalog', ['--own', '--', 'search', q]), 25000, 'search');
+            const d = r.data || {};
+            this.apRemember((d.shows || []).concat(d.episodes || []));
+            eps = apItems(d.episodes);
+            shows = apItems(d.shows);
+        } catch (e) { this.log('search (own sources): ' + e.message); }
+        return this.emit({ ev: 'results', q: q, items: this.tvSearch(q).concat(eps).slice(0, FEED_MAX), shows: shows.slice(0, FEED_MAX) });
     }
     try {
         const r = await this.apRun('catalog', ['--', 'search', q]);

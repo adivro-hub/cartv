@@ -10,6 +10,7 @@ The first CarTV.
 - Films and series from your own Jellyfin server (Home): Continue watching, Next up, Series, Films, Recently added.
   The server converts them to H.264 and burns in Romanian subtitles when the film has them. A film resumed in the middle
   starts there.
+- Search finds your channels, your IPTV channels and your Jellyfin films, series and episodes.
 - Videos sent from the phone over the car's hotspot (MP4 or MOV, H.264 and AAC).
 
 CarTV is a fork of RideTube (GPL-3.0-or-later); its earlier history is in RideTube's own changelog.

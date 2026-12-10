@@ -5,7 +5,8 @@ TV and films on the central screen of a BMW with iDrive 7 (MGU), from **your own
 - **Live TV**: M3U playlists and HLS (`.m3u8`) streams you add from your phone.
 - **IPTV**: the live channels of your own Xtream Codes account, by category.
 - **Films and series from home**: your own [Jellyfin](https://jellyfin.org) server. The server converts each film
-  to H.264 for the car and can burn in the subtitles. CarTV continues from where you stopped.
+  to H.264 for the car and can burn in the subtitles. CarTV continues from where you stopped, and search
+  finds your films, series and episodes next to the channels.
 - **Videos from your phone**: send an MP4 or MOV over the car's Wi-Fi hotspot, then play it in the car.
 
 CarTV ships with **no channels and no sources**. You add only what you have the right to watch. Encrypted (DRM)

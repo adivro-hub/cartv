@@ -124,8 +124,8 @@ def main():
               'show: a category\'s channels ' + err[-300:])
         check(eps and eps[0]['stream'] == f'{server}/live/car/p%40ss%20word/11.m3u8', 'a channel\'s live address (user and password quoted)')
 
-        code, evs, err = run(['catalog', 'search', 'sport', '--xtream'], cache)
-        check(code == 0 and [e['id'] for e in evs[-1]['data']['episodes']] == ['x-21'], 'search --xtream: by name, every category')
+        code, evs, err = run(['catalog', 'search', 'sport', '--own'], cache)
+        check(code == 0 and [e['id'] for e in evs[-1]['data']['episodes']] == ['x-21'], 'search --own: by name, every category')
 
         code, evs, _ = run(['xt', 'session'], cache)
         check(evs[-1] == {'ev': 'xt', 'signed_in': True}, 'session: signed in')
