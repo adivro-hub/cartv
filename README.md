@@ -75,6 +75,7 @@ The page that opens on the phone has four parts:
 | `native/ytdec` | the H.264 decoder that draws into the renderer's video layer |
 | `native/mgu-render-id7-touch` | Full-width touch, the optional Store tool that gives apps the screen's left edge |
 | `tools/release.py` | lays out the Store catalog (`catalog.json` and its assets) |
+| `tools/preview.js` | the app's pages as PNG files on a PC, with made-up channels and films (`python kit/tools/build.py av_cartv`, then `node tools/preview.js`) |
 
 ## Credits
 

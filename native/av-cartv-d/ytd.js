@@ -49,7 +49,7 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.1.1';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.2.0';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
 const BUILT = '2026-12-10';
@@ -160,6 +160,8 @@ function defaults() {
 
 // CarTV: the menu's four pages (the app's rail) -> channels.json's categories, as shelves
 const TV_PAGES = { emisiuni: ['stiri'], seriale: ['generaliste', 'regionale'], filme: ['filme', 'divertisment', 'muzica', 'documentare', 'copii', 'religie'], sport: ['sport'] };
+// CarTV 0.2: one TV guide page, every category (its left column), the user's own sources first, one section a group
+TV_PAGES.tv = ['stiri', 'generaliste', 'regionale', 'sport', 'filme', 'divertisment', 'muzica', 'documentare', 'copii', 'religie'];
 const CH_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 function monoMs() {
     const t = process.hrtime(); // CLOCK_MONOTONIC on Linux
@@ -4277,18 +4279,18 @@ Daemon.prototype.tvSearch = function (q) {
 // "Sursele mele" as shelves of at most MINE_ROW: by the playlist's group-title where it has one (its first appearance's
 // order), the rest by name in letter ranges ("Sursele mele: A–C"); one shelf "Sursele mele" while they fit in one
 const MINE_ROW = 40;
-Daemon.prototype.mineShelves = function () {
+Daemon.prototype.mineShelves = function (whole) {   // whole: one section a group, not shelves of MINE_ROW (the TV guide)
     const mine = this.mine();
     if (!mine.length) return [];
     const tile = (ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80), meta: ch.group ? String(ch.group) : 'adăugat de tine', group: 'mine' });
     const out = [], groups = {}, order = [], loose = [];
     mine.forEach((c) => { if (c.group) { if (!groups[c.group]) { groups[c.group] = []; order.push(c.group); } groups[c.group].push(c); } else loose.push(c); });
-    const chunks = (list) => { const r = []; for (let i = 0; i < list.length; i += MINE_ROW) r.push(list.slice(i, i + MINE_ROW)); return r; };
+    const chunks = (list) => { const r = [], n = whole ? MINE_MAX : MINE_ROW; for (let i = 0; i < list.length; i += n) r.push(list.slice(i, i + n)); return r; };
     order.forEach((g) => chunks(groups[g]).forEach((part, i, all) => out.push({ title: 'Sursele mele: ' + g + (all.length > 1 ? ' (' + (i + 1) + ')' : ''), items: part.map(tile) })));
     if (loose.length) {
         const sorted = loose.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ro', { sensitivity: 'base' }));
         const parts = chunks(sorted), first = (c) => (String(c.name || '?').trim()[0] || '?').toUpperCase();
-        if (parts.length === 1 && !order.length) out.push({ title: 'Sursele mele', items: parts[0].map(tile) });
+        if (whole || (parts.length === 1 && !order.length)) out.push({ title: 'Sursele mele', items: parts[0].map(tile) });
         else parts.forEach((part) => {
             const a = first(part[0]), z = first(part[part.length - 1]);
             out.push({ title: 'Sursele mele: ' + (a === z ? a : a + '–' + z), items: part.map(tile) });
@@ -4311,7 +4313,7 @@ Daemon.prototype.tvPage = function (which) {
         items: c.list.filter((ch) => ch.category === cat).map((ch) => ({ id: ch.id, kind: 'channel', title: String(ch.name || ch.id).slice(0, 80),
             meta: ch.not_247 ? 'nu 24/7' : String(ch.variant && ch.variant.resolution || ''), group: String(ch.group || '') })),
     })).filter((x) => x.items.length);
-    if (which === 'seriale') sections.unshift(...this.mineShelves());
+    if (which === 'seriale' || which === 'tv') sections.unshift(...this.mineShelves(which === 'tv'));
     return this.emit({ ev: 'ap_explore', which: which, sections: sections });
 };
 Daemon.prototype.playLive = async function (id, rect, fill) {

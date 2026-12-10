@@ -92,6 +92,8 @@ d.emit = (o) => evs.push(o);
         assert.deepStrictEqual(sh.map((x) => x.title + ' ' + x.items.length), ['Sursele mele: News 5', 'Sursele mele: A–J 40', 'Sursele mele: K–W 40', 'Sursele mele: W–Z 10']);
         assert.strictEqual(sh.reduce((n, x) => n + x.items.length, 0), 95, 'every source on a shelf');
         assert.ok(sh.every((x) => x.items.length <= 40));
+        // CarTV 0.2's TV guide: one section a group (its left column), the rest one section
+        assert.deepStrictEqual(d.mineShelves(true).map((x) => x.title + ' ' + x.items.length), ['Sursele mele: News 5', 'Sursele mele 90']);
         d.clearSources();
     });
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -6,3 +6,4 @@ __pycache__/
 # BMW's generators, if copied locally next to gen.js: never committed (gen.js loads them from the unit's firmware)
 kit/tools/oapgen/IFConfigGenerator.js
 kit/tools/oapgen/AclGenerator.js
+/preview/

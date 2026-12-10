@@ -1,5 +1,16 @@
 # Changelog
 
+## App 0.2.0 and service 0.2.0
+
+A new look, away from RideTube's.
+
+- The pages are tabs along the top (TV live, Home, IPTV), with Search and the menu at the right; the icon rail is gone.
+- TV live is one page, a guide: the categories in a column at the left (your own sources first), the channels of the one
+  picked as cards with the channel's initials, its group and LIVE.
+- Home (Jellyfin) shows what to go on with large at the left, with Play and how far you got; the shelves at its right.
+- Darker blue-black colours, blue the accent.
+- The app needs service 0.2.0 (the TV guide page); update both.
+
 ## App 0.1.1 and service 0.1.1
 
 - Jellyfin: a film or episode with no Romanian subtitles gets the English ones (the plain track before SDH or forced).

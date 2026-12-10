@@ -88,8 +88,8 @@ let TOP = 38;                                            // the page shows from 
 const RAIL0 = 116, TILE_X = 136;                         // the icon rail, x 12..116, and the first tile's left
 let RX = 0, FILL = false, RAIL_W = RAIL0, X0 = TILE_X;                 // inset() moves both right of the HMI's back arrow column
 let TW = 320, TH = 180, PITCH = 348;                     // tiles: 16:9 thumbs, four a row, the fifth peeking (inset())
-const PER_ROW = 4;
-let TILE_H = TH + 98;
+let PER_ROW = 4;
+let TILE_H = TH + 98, GUIDE = false;   // GUIDE: the TV guide's channel cards (drawChannelTile)
 const HEAD_H = 50, SHELF_GAP = 30, GRID_GAP = 22;   // a tile with its text; a shelf's title row
 const VOL_MS = 2000;                                     // the volume pill shows this long after a change
 const VOL_VIS_MAX = 100, VOL_RAW_MAX = 60;               // visual scale is 0..100; raw MainSink fallback starts at 60 and grows if higher
@@ -99,9 +99,10 @@ const SEARCH_MS = 8000;                                  // a search with no ans
 // CarTV: suggested searches, looked for in the channel names
 const SUGGEST = ['TVR', 'Digi', 'Antena', 'Kanal D', 'Realitatea', 'Sport'];
 const SLOTS = ['BTN_S1', 'BTN_S2', 'BTN_S3', 'BTN_S4', 'BTN_S5', 'BTN_S6'];
-const TABS = ['emisiuni', 'seriale', 'filme', 'sport'];   // AntenaPlay's categories (yt.js AP_CATS)
+const TABS = ['tv', 'acasa', 'xtream'];   // CarTV 0.2: the pages (the software path's header tabs)
+const OLD_TV = ['emisiuni', 'seriale', 'filme', 'sport'];   // the old rail's TV pages (now one: tv)
 const NAMES = { home: 'Home', subs: 'Subscriptions', wl: 'Watch later', pl: 'Playlists', list: 'Playlist', results: 'Results', hist: 'History', health: 'Health check', remote: 'Phone remote', library: 'Library',
-    emisiuni: 'News', seriale: 'TV', filme: 'Entertainment', sport: 'Sport', acasa: 'Home', xtream: 'IPTV', show: 'Show', signin: 'Sign in' };
+    emisiuni: 'News', seriale: 'TV', filme: 'Entertainment', sport: 'Sport', tv: 'TV live', acasa: 'Home', xtream: 'IPTV', show: 'Show', signin: 'Sign in' };
 const FEED_MS = 15000;                                   // a feed with no answer by then is an error on screen
 const SIGNIN_URL = 'https://www.google.com/device';
 const APP_VERSION = String(mgu.SPEC.version).split('-')[0];   // (a localized build's "0.3.12-zh.cn.4": the release's)
@@ -126,7 +127,7 @@ mgu.run({
         const { ui, settings, log } = ctx;
         // What's new (news.js): read before anything is saved, so a first install is told from an update
         const news = require('./news'), newsAt = news.due(settings.get('seen_series'), fs.existsSync(settings.file), APP_VERSION);
-        let newsDue = false, newsFrom = 'emisiuni';   // (CarTV: no What's new page yet)
+        let newsDue = false, newsFrom = 'tv';   // (CarTV: no What's new page yet)
         if (settings.get('seen_series') !== newsAt.seen) settings.set('seen_series', newsAt.seen);
         // the Language setting: a catalog the package has, else Auto: the car's HMI language when there is a catalog
         // for it (ru_RU, zh_CN, fr_FR, nl_NL...), else the package's own (English; a zh-CN build's Chinese)
@@ -143,7 +144,7 @@ mgu.run({
         const parked = Parked.watch(ctx, log, { strict: true });
         const lock = driveLock(settings);   // Video while driving counts only once switched on while parked (yt.js)
         // the disclaimer (risk page): switched on, the setting counts only once I agree is pressed; already on at start = agreed before
-        let riskAgreed = settings.get('video_driving') === true, riskAsk = false, riskFrom = 'emisiuni';
+        let riskAgreed = settings.get('video_driving') === true, riskAsk = false, riskFrom = 'tv';
         const noVideo = () => lock(settings.get('video_driving') === true && riskAgreed, parked.moving());
 
         /* ---------- the daemon ---------- */
@@ -155,7 +156,7 @@ mgu.run({
         const proxySwitch = followStoreProxy(settings, model);   // the MGU Store's proxy for RideTube too (the address is the Store's)
         model.autoDl = Number(settings.get('auto_download')) || 0;   // (0.6.0) new Subscriptions videos kept on the car, on Wi-Fi
         settings.onChange((key, value) => { if (key === 'ytdlp_auto') model.setYtdlpAuto(value !== false); proxySwitch(key, value); if (key === 'auto_download') model.setAutoDl(value); });
-        let mode = 'emisiuni', browse = 'emisiuni', dirty = true;   // browse: the list the player goes back to
+        let mode = 'tv', browse = 'tv', dirty = true;   // browse: the list the player goes back to
         // the page's loop (ctx.loop, end of run): input that comes through signals, not the kit, kicks it
         let viewLoop = null;
         const kick = () => { if (viewLoop) viewLoop.kick(); };
@@ -174,7 +175,7 @@ mgu.run({
             if (mode === 'subs') model.loadChannels();                    // Home's last shelf (one request at a time: idempotent)
         };
         const backKey = {};                              // page -> the tile the controller was on when it was left
-        let clockSeen = false, clockFrom = 'emisiuni';   // the wrong-clock warning: shown once this app session, left from there
+        let clockSeen = false, clockFrom = 'tv';   // the wrong-clock warning: shown once this app session, left from there
         function show(m) {
             if (m === 'menu') { ui.open('MAIN'); return; }   // CarTV: the rail's Menu (the channel lists, Health check, the settings)
             if (mode === 'clock' && m !== 'clock') clockSeen = true;
@@ -267,7 +268,7 @@ mgu.run({
         ui.onClick('BTN_NOW', () => { show('player'); ui.open('VIEW'); });
         ui.onClick('BTN_CLOSE', () => { closeVideo(); info(); });
         ui.onClick('BTN_RESULTS', () => { show('results'); ui.open('VIEW'); });
-        [['BTN_HOME', 'emisiuni'], ['BTN_SUBS', 'seriale'], ['BTN_WL', 'filme'], ['BTN_PL', 'sport']].forEach(([b, m]) => ui.onClick(b, () => { show(m); ui.open('VIEW'); }));
+        [['BTN_HOME', 'tv'], ['BTN_SUBS', 'acasa'], ['BTN_WL', 'xtream'], ['BTN_PL', 'results']].forEach(([b, m]) => ui.onClick(b, () => { show(m); ui.open('VIEW'); }));
         // 0.4.0 services (caps; labels() hides the entries otherwise): History; the health check, run on each press
         ui.onClick('BTN_HIST', () => { if (model.can('hist')) { show('hist'); ui.open('VIEW'); } });
         ui.onClick('BTN_LIB', () => { if (model.can('download')) { show('library'); ui.open('VIEW'); } });
@@ -281,7 +282,7 @@ mgu.run({
             ui.open('VIEW');
         });
         // Send logs to the developer: the logs page asks first; pressed again there (the HMI's own screen has no Send button), sends
-        let logsFrom = 'emisiuni';
+        let logsFrom = 'tv';
         function openLogs() {
             const hmiScreen = !(ctx.display && ctx.display.own && ctx.display.own());   // (no Send button drawn there)
             if (hmiScreen && mode === 'logs' && model.logs && model.logs.state === 'confirm') { model.sendLogs(APP_VERSION); return; }
@@ -898,7 +899,8 @@ mgu.run({
             return s.slice(0, lo).replace(/\s+$/, '') + '…';     // (no trimEnd on the unit's Node 8)
         };
         const LIT = { literal: true }, LITB = { literal: true, font: 'bold' };
-        const C = { bg: '#0f0f0f', card: '#212121', ph: '#272727', text: '#f1f1f1', dim: '#aaaaaa', red: '#ff3f8e', cyan: '#3ad6ff', amber: '#ffd36b' };   // YouTube's dark greys   // red: the accent (neon pink)
+        // CarTV 0.2: a blue-black ground, blue the accent (red: its name from RideTube, now the blue), cards a step lighter
+        const C = { bg: '#0d0f12', card: '#171b22', hi: '#1f2633', ph: '#1b2029', text: '#e8eaed', dim: '#8a909a', red: '#3b8bff', cyan: '#3ad6ff', amber: '#ffd36b', live: '#e5383b' };
         const browsing = () => mode !== 'player';
 
         // thumbs: a pool of picture ids by video, least recently drawn reused (the renderer holds 64 pictures an app)
@@ -1015,22 +1017,31 @@ mgu.run({
             for (let a = 0; a < 360; a += 45) { const r = a * Math.PI / 180; cv.line(x + Math.sin(r) * 10, y - Math.cos(r) * 10, x + Math.sin(r) * 19, y - Math.cos(r) * 19, 7, c); }
             cv.circle(x, y, 13, c); cv.circle(x, y, 6, bg);
         }];
-        const railSel = () => (mode === 'results' ? 'search' : mode === 'channel' ? 'subs' : mode === 'list' ? 'pl' : mode === 'show' ? showFrom : mode === 'signin' ? browse : mode);   // the entry lit
+        const railSel = () => { const m = mode === 'results' ? 'search' : mode === 'channel' ? 'subs' : mode === 'list' ? 'pl' : mode === 'show' ? showFrom : mode === 'signin' ? browse : mode; return OLD_TV.indexOf(m) >= 0 ? 'tv' : m; };   // the entry lit (the old TV pages: TV live)
+        // CarTV 0.2: the pages as tabs along the top (TV live, Home, IPTV), Search, Now playing and the menu at its right
+        // end; the page starts under them (TOP). The targets keep the rail's keys (rail:<page>)
+        const TABS_H = 64;
         function drawRail(cv) {
-            const sel = railSel(), bottom = H + (cv.own ? cv.extra : 0);
-            const rail = RAIL.concat(RAIL_MORE.filter((r) => model.can(r[3])));
-            const items = (cv.own && model.active() ? rail.concat([PLAYING]) : rail).concat(cv.own ? [MENU] : []);
-            // where the kit runs the screen the entries share the whole strip, top to bottom (20/11: Badre saw an empty band
-            // above Search); under the HMI's tabs they start below them, as before
-            const n = items.length, pitch = cv.own ? bottom / n : Math.min(100, (bottom - 156) / (n - 1));
-            items.forEach(([m, name, glyph], i) => {
-                const cx = 62 + RX, cy = cv.own ? Math.round(pitch * (i + 0.5)) - 4 : 96 + Math.round(i * pitch), on = m === sel, bg = on ? '#2c2c2c' : C.bg, c = on ? '#ffffff' : C.dim;
-                if (on) { cv.roundRect(18 + RX, cy - 38, 90, 84, 16, bg); cv.roundRect(18 + RX, cy - 14, 5, 28, 2.5, C.red); }
-                glyph(cv, cx, cy - 8, c, bg);
-                cv.text(fit(cv, translate(name === 'Library' && dict.Lib ? 'Lib' : name), 18, 90, { literal: true, font: on ? 'bold' : 'label' }), cx, cy + 34, 18, c, { literal: true, align: 'center', font: on ? 'bold' : 'label' });
-                const th = Math.min(84, Math.floor(pitch));     // (more entries: the targets as tall as the pitch, never overlapping)
-                if (cv.own) cv.target(16 + RX, cy + 4 - th / 2, 92, th, () => show(m === 'search' ? 'results' : m), 'rail:' + m, 16);
+            const sel = railSel(), y0 = TOP, mid = y0 + 34;
+            const tabs = [['tv', NAMES.tv]].concat(RAIL_MORE.filter((r) => model.can(r[3])).map((r) => [r[0], r[1]]));
+            let x = X0;
+            tabs.forEach(([m, name]) => {
+                const on = m === sel, t = translate(name), f = on ? LITB : LIT, tw = cv.textWidth(t, 28, f);
+                cv.text(t, x, mid + 10, 28, on ? '#ffffff' : C.dim, f);
+                if (on) cv.roundRect(x, y0 + TABS_H - 10, tw, 4, 2, C.red);
+                if (cv.own) cv.target(x - 16, y0, tw + 32, TABS_H, () => show(m), 'rail:' + m, 12);
+                x += tw + 56;
             });
+            const icons = [['search', RAIL[0][2]]].concat(cv.own && model.active() ? [[PLAYING[0], PLAYING[2]]] : []).concat(cv.own ? [[MENU[0], MENU[2]]] : []);
+            let ix = W - 24 - 56 * icons.length - (FILL ? 0 : 0);
+            icons.forEach(([m, glyph]) => {
+                const on = m === sel, bg = on ? C.hi : C.bg;
+                if (on) cv.roundRect(ix, y0 + 6, 52, 52, 14, bg);
+                glyph(cv, ix + 26, mid + (m === 'search' ? 2 : 0), on ? '#ffffff' : C.dim, bg);
+                if (cv.own) cv.target(ix, y0 + 2, 52, 60, () => show(m === 'search' ? 'results' : m), 'rail:' + m, 14);
+                ix += 56;
+            });
+            TOP = y0 + TABS_H + 6;
         }
 
         // the tile the controller or the touchpad's pointer is on: a lighter card in a white frame, seen at a glance
@@ -1085,6 +1096,7 @@ mgu.run({
         const GROUP_HUES = { 'TVR (mncdn)': ['#0d47a1', '#1565c0'], 'Digi (rcs-rds)': ['#004d40', '#00796b'], 'Kanal D': ['#b71c1c', '#d32f2f'],
             Realitatea: ['#4a148c', '#6a1b9a'], AntenaPlay: ['#bf360c', '#e64a19'] };
         function drawChannelTile(cv, r, x, y, key) {
+            if (GUIDE) return drawGuideCard(cv, r, x, y, key);
             const cur = r.id === model.id && model.active();
             if (key === focusKey) focusCard(cv, x, y);
             const hue = GROUP_HUES[r.group] || ['#263238', '#37474f'];
@@ -1104,6 +1116,24 @@ mgu.run({
             const meta = (Array.isArray(r.meta) ? r.meta : []).filter((m) => typeof m === 'string' && m).join(' · ');
             if (meta) cv.text(fit(cv, meta, 20, TW, LIT), x, y + TH + 60, 20, C.dim, LIT);
         }
+        /* CarTV 0.2: a channel in the TV guide - a card: its initials on its broadcaster's colour, the name, the group, LIVE */
+        function drawGuideCard(cv, r, x, y, key) {
+            const cur = r.id === model.id && model.active(), focus = key === focusKey;
+            cv.roundRect(x, y, TW, TH, 14, focus ? C.hi : C.card);
+            if (focus) cv.strokeRoundRect(x - 4, y - 4, TW + 8, TH + 8, 17, 4, '#ffffff');
+            else if (cur) cv.strokeRoundRect(x - 2, y - 2, TW + 4, TH + 4, 15, 3, C.red);
+            const hue = GROUP_HUES[r.group] || ['#263238', '#455a64'], b = TH - 24, name = String(r.title || r.id);
+            cv.gradientRect(x + 12, y + 12, b, b, [[0, hue[1]], [1, hue[0]]], 10);
+            const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]).join('').toUpperCase() || '?';
+            cv.text(ini, x + 12 + b / 2, y + 12 + b / 2 + 12, 32, '#ffffff', Object.assign({}, LITB, { align: 'center' }));
+            const tx = x + b + 32, tw = TW - b - 44;
+            cv.text(fit(cv, name, 26, tw, LITB), tx, y + 44, 26, '#ffffff', LITB);
+            const sub = cur ? translate('Playing') : (Array.isArray(r.meta) ? r.meta : []).filter((m) => typeof m === 'string' && m)[0] || r.group || '';
+            const lt = translate('LIVE'), lw = cv.textWidth(lt, 16, LITB) + 14;
+            cv.roundRect(tx, y + TH - 40, lw, 24, 6, cur ? C.red : C.live);
+            cv.text(lt, tx + 7, y + TH - 22, 16, '#ffffff', LITB);
+            if (sub) cv.text(fit(cv, sub, 20, tw - lw - 12, LIT), tx + lw + 12, y + TH - 21, 20, C.dim, LIT);
+        }
         // a download's state, as its tile and the player's button say it
         const dlText = (r) => (r.error === 'not enough space' ? translate('Not enough space') : r.error ? translate('Download failed')
             : r.pct > 0 ? message('Downloading {percent} %', { percent: r.pct }) : translate('Downloading...'));
@@ -1119,7 +1149,7 @@ mgu.run({
         };
         PAGES.signin = (cv) => (model.connected ? drawApSignIn(cv) : say(cv, OFF, OFF2));
         /* AntenaPlay: a category (its sections as shelves), a show (its episodes, a grid) */
-        let showFrom = 'emisiuni';
+        let showFrom = 'tv';
         function openShow(t) { if (mode !== 'show') showFrom = mode === 'results' ? 'results' : browse; model.openShow(t); show('show'); vs('show').sy = 0; vs('show').off = {}; }
         const apError = (e) => (e === 'xtream signed out' ? translate('Connect the car to your IPTV account from the phone remote')
             : e === 'xtream' ? translate('The IPTV server is not reachable') : e === 'jellyfin signed out' ? translate('Connect the car to Jellyfin from the phone remote')
@@ -1145,6 +1175,76 @@ mgu.run({
             if (!s) return say(cv, translate('Pick a show'));
             if (!s.items.length) return say(cv, s.loading ? message('Loading {name}...', { name: s.title || translate('the show') }) : s.error ? apError(s.error) : translate('No episodes yet'), s.title || null);
             drawPage(cv, [{ title: s.title || translate('Show'), sub: count(s.items.length, '{count} episode', '{count} episodes') + (s.loading ? ' · ' + translate('Loading...') : ''), items: s.items, grid: true }]);
+        };
+
+        // ---- CarTV 0.2: TV live as a guide (A), Home as a cinema (B) ----
+        // drawPage in a part of the page: the tiles' size, row and left edge for one call, then as they were
+        function inPart(o, fn) {
+            const was = { X0, RAIL_W, TW, TH, PITCH, TILE_H, PER_ROW, GUIDE };
+            ({ X0, RAIL_W, TW, TH, PITCH, TILE_H, PER_ROW } = Object.assign({}, was, o)); GUIDE = !!o.GUIDE;
+            try { fn(); } finally { ({ X0, RAIL_W, TW, TH, PITCH, TILE_H, PER_ROW, GUIDE } = was); }
+        }
+        const plainTv = PAGES.tv, plainAcasa = PAGES.acasa;
+        let tvCat = 0;
+        const catName = (t) => String(t || '').replace(/^Sursele mele: /, '') || translate('My sources');
+        PAGES.tv = (cv) => {
+            const c = model.cats.tv;
+            if (!model.connected || !c || !c.sections.length) {
+                if (model.connected && c && !c.loading && !c.error) return say(cv, translate('No channels yet'), translate('Add M3U lists or streams from the phone remote (menu, Phone remote)'));
+                return plainTv(cv);
+            }
+            const secs = c.sections, bottom = H + (cv.own ? cv.extra : 0);
+            tvCat = Math.max(0, Math.min(secs.length - 1, tvCat));
+            // the categories, a column at the left (as many as fit; the one picked kept in view)
+            const LX = X0 - 16, LW = 270, rh = 56, fitN = Math.max(1, Math.floor((bottom - TOP - 8) / rh));
+            const first = Math.max(0, Math.min(secs.length - fitN, tvCat - fitN + 1));
+            secs.slice(first, first + fitN).forEach((sc, k) => {
+                const i = first + k, y = TOP + k * rh, on = i === tvCat, key = 'tvc:' + i, focus = key === focusKey;
+                if (on || focus) cv.roundRect(LX, y + 4, LW, rh - 8, 12, focus ? '#2a3445' : C.hi);
+                if (on) cv.roundRect(LX, y + 16, 5, rh - 32, 2.5, C.red);
+                if (focus) cv.strokeRoundRect(LX - 2, y + 2, LW + 4, rh - 4, 13, 3, '#ffffff');
+                const n = String(sc.items.length), nw = cv.textWidth(n, 20, LIT);
+                cv.text(fit(cv, catName(sc.title), 24, LW - nw - 48, on ? LITB : LIT), LX + 22, y + rh / 2 + 9, 24, on ? '#ffffff' : C.text, on ? LITB : LIT);
+                cv.text(n, LX + LW - 16, y + rh / 2 + 8, 20, C.dim, { literal: true, align: 'right' });
+                if (cv.own) cv.target(LX, y + 2, LW, rh - 4, () => { if (tvCat !== i) { tvCat = i; vs('tv').sy = 0; dirty = true; } }, key, 12);
+            });
+            // the channels of that category, cards four a row
+            const gx = LX + LW + 28, gw = W - 24 - gx, per = 3, pitch = Math.floor(gw / per);
+            inPart({ X0: gx, RAIL_W: gx - 14, PER_ROW: per, PITCH: pitch, TW: pitch - 20, TH: 112, TILE_H: 112, GUIDE: true },
+                () => drawPage(cv, [{ title: null, items: secs[tvCat].items, grid: true }]));
+        };
+        PAGES.acasa = (cv) => {
+            const c = model.cats.acasa;
+            if (!model.connected || !c || !c.sections.length) return plainAcasa(cv);
+            const secs = c.sections, bottom = H + (cv.own ? cv.extra : 0);
+            // the hero: what to go on with (Continue watching, else Next up, else the first thing)
+            const heroSec = secs.find((sc) => sc.items.some((r) => r.kind !== 'show')) || secs[0];
+            const hero = heroSec.items.find((r) => r.kind !== 'show') || heroSec.items[0];
+            const hx = X0 - 16, hy = TOP + 4, hw = 620, hh = Math.min(bottom - hy - 16, Math.round(hw * 9 / 16));
+            const th = model.thumbs[hero.id];
+            if (!th) model.wantThumb(hero.id);
+            const pid = th && cv.place ? slot(hero.id, th) : null;
+            if (pid) cv.picture(pid, hx, hy, hw, hh, 18); else cv.roundRect(hx, hy, hw, hh, 18, C.ph);
+            cv.gradientRect(hx, hy + hh * 0.35, hw, hh * 0.65, [[0, '#0d0f1200'], [1, '#0d0f12f2']], 18);
+            const series = (Array.isArray(hero.meta) ? hero.meta : [])[0] || '', title = String(hero.title || '');
+            cv.text(fit(cv, heroSec.title, 20, hw - 60, LIT), hx + 30, hy + hh - 150, 20, '#c9ced6', LIT);
+            cv.text(fit(cv, series || title, 44, hw - 60, LITB), hx + 30, hy + hh - 100, 44, '#ffffff', LITB);
+            if (series) cv.text(fit(cv, title, 24, hw - 60, LIT), hx + 30, hy + hh - 64, 24, '#d6dae0', LIT);
+            const p = model.pos[hero.id], frac = p ? (p.done ? 1 : Math.min(1, p.ms / p.total)) : 0;
+            const bt = translate('Play'), bw = cv.textWidth(bt, 24, LITB) + 76, by = hy + hh - 48, focus = focusKey === 'hero:play';
+            cv.roundRect(hx + 30, by - 4, bw, 44, 12, '#ffffff');
+            if (focus) cv.strokeRoundRect(hx + 25, by - 9, bw + 10, 54, 15, 3, C.red);
+            tri(cv, hx + 56, by + 18, 20, '#0d0f12');
+            cv.text(bt, hx + 76, by + 26, 24, '#0d0f12', LITB);
+            if (frac > 0) { cv.roundRect(hx + 50 + bw, by + 16, 220, 6, 3, '#ffffff40'); cv.roundRect(hx + 50 + bw, by + 16, Math.max(6, 220 * frac), 6, 3, '#ffffff'); }
+            if (cv.own) {
+                const run = () => (hero.kind === 'show' ? openShow(hero) : play(hero.id, hero, heroSec.items));
+                cv.target(hx + 26, by - 8, bw + 8, 52, run, 'hero:play', 12);
+            }
+            // the shelves at its right, smaller tiles, three a row
+            const gx = hx + hw + 36, per = 3, pitch = Math.floor((W - 24 - gx) / per) + 0, tw = pitch - 18;
+            inPart({ X0: gx, RAIL_W: gx - 14, PER_ROW: per, PITCH: pitch, TW: tw, TH: Math.round(tw * 9 / 16), TILE_H: Math.round(tw * 9 / 16) + 86 },
+                () => drawPage(cv, secs));
         };
 
         /* a playlist: its first video's picture (two edges behind it: a stack), the video count, its name, its meta */
@@ -1341,10 +1441,10 @@ mgu.run({
             // taps start at touchX (the kit: 0 where the renderers give fill apps the back column, else HMI.left)
             const fill = !!(pl && pl.scale && pl.ox === 0 && pl.oy === 0), tx = pl && pl.touchX !== undefined ? pl.touchX : HMI.left;
             RX = pl && pl.scale ? Math.max(0, Math.ceil((tx - pl.ox) / pl.scale) + 4 - 16) : 0;   // (16: the rail's targets' left)
-            FILL = fill || RX > 0; RAIL_W = RAIL0 + RX; X0 = TILE_X + RX; MID = (RAIL_W + W) / 2;
+            FILL = fill || RX > 0; RAIL_W = RX + 12; X0 = 40 + RX; MID = (RAIL_W + W) / 2;   // CarTV 0.2: no rail column (the tabs are on top)
             // fill: the whole screen is the app's, so the page starts near the top and four tiles reach the right edge
             // (W - 16; a shelf's next arrow sits over the fourth tile); otherwise four tiles and the fifth peeking
-            if (fill && !RX) { TOP = 12; TW = 342; TH = 192; PITCH = 368; } else if (RX) { TOP = 12; TW = 328; TH = 184; PITCH = 354; } else { TOP = 38; TW = 320; TH = 180; PITCH = 348; }
+            if (fill && !RX) { TOP = 6; TW = 352; TH = 198; PITCH = 380; } else if (RX) { TOP = 6; TW = 340; TH = 191; PITCH = 366; } else { TOP = 38; TW = 336; TH = 189; PITCH = 362; }
             TILE_H = TH + 98;
         }
         function say(cv, msg, sub) {
@@ -2248,7 +2348,7 @@ mgu.run({
                 else {
                     if (browsing()) drawRail(cv);
                     if (mode === 'player') drawPlayer(cv); else if (mode === 'channel') drawChannel(cv); else if (mode === 'results') drawResults(cv);
-                    else if (mode === 'pl') drawPlaylists(cv); else if (mode === 'list') drawPlaylist(cv); else if (mode === 'logs') drawLogs(cv); else if (mode === 'clock') drawClock(cv); else if (mode === 'risk') drawRisk(cv); else if (mode === 'news') drawNews(cv); else if (PAGES[mode]) PAGES[mode](cv); else PAGES.emisiuni(cv);
+                    else if (mode === 'pl') drawPlaylists(cv); else if (mode === 'list') drawPlaylist(cv); else if (mode === 'logs') drawLogs(cv); else if (mode === 'clock') drawClock(cv); else if (mode === 'risk') drawRisk(cv); else if (mode === 'news') drawNews(cv); else if (PAGES[mode]) PAGES[mode](cv); else PAGES.tv(cv);
                     if (browsing() && note && now < note.until) {
                         const nt = note.text, nw = cv.textWidth(nt, 26, LIT) + 60, ny = H + (cv.own ? cv.extra : 0) - 96;
                         cv.roundRect(MID - nw / 2, ny, nw, 64, 32, '#4a3a10');
