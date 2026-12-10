@@ -1,5 +1,10 @@
 # Changelog
 
+## App 0.3.1 and service 0.3.1
+
+- A server typed on the iDrive is taken as meant when the keyboard capitalized its first letter or put a space after a
+  dot (Jellyfin and IPTV). A refused typed sign-in says why for longer, also in the menu's info line, and in the log.
+
 ## App 0.3.0 and service 0.3.0
 
 - Sources and accounts typed on the iDrive, for a car with no Wi-Fi hotspot: the menu's **Add M3U or stream

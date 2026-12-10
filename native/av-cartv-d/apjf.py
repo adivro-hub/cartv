@@ -129,9 +129,11 @@ class Server:
 
     # -------------------------------------------------------------- login
     def login(self, server, user, password):
-        server = server.strip().rstrip('/')
-        if '://' not in server:
-            server = 'https://' + server
+        # (typed on the iDrive: the keyboard may capitalize the first letter or put a space after a dot)
+        server = re.sub(r'\s+', '', str(server)).rstrip('/')
+        m = re.match(r'^(https?)://', server, re.I)
+        server = (m.group(1).lower() + '://' + server[m.end():]) if m else 'https://' + server
+        server = re.sub(r'^(https?://)([^/:]+)', lambda x: x.group(1) + x.group(2).lower(), server)
         if not SERVER_RE.match(server):
             raise ValueError('the server address is not valid')
         self.cfg = {'device': self.cfg.get('device')}

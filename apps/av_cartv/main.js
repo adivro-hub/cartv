@@ -319,7 +319,8 @@ mgu.run({
             });
         }
         // a server typed with no scheme ("192.168.1.5:8096"): http://
-        const withScheme = (u) => (/^https?:\/\//i.test(u) ? u : 'http://' + u);
+        // the keyboard may capitalize the first letter or put a space after a dot: none of it in a server's address
+        const withScheme = (u) => { u = String(u).replace(/\s+/g, ''); const m = /^(https?):\/\//i.exec(u); return m ? m[1].toLowerCase() + '://' + u.slice(m[0].length) : 'http://' + u; };
         ui.onClick('BTN_ADDSRC', () => typeIn([translate('M3U or stream address')], ([url]) => {
             ctl.send({ cmd: 'add_source', url: withScheme(url) }); flash(translate('Checking the address...')); show('tv'); ui.open('VIEW');
         }));
@@ -338,8 +339,10 @@ mgu.run({
                 model.cat(pg, true);
                 return;
             }
-            const e = String(m.error || 'failed');
-            flash(TYPED_ERR[e] ? translate(TYPED_ERR[e]) : whole(e));
+            const e = String(m.error || 'failed'), t = (m.what === 'source' ? '' : (m.what === 'jellyfin' ? 'Jellyfin' : 'IPTV') + ': ') + (TYPED_ERR[e] ? translate(TYPED_ERR[e]) : whole(e));
+            flash(t); note.until = Date.now() + 10000;
+            ui.text('MAIN_INFO', t, 0, 'Text', { literal: true });
+            log.warn('typed ' + m.what + ': ' + e);
         }
         // Send logs to the developer: the logs page asks first; pressed again there (the HMI's own screen has no Send button), sends
         let logsFrom = 'tv';

@@ -52,9 +52,11 @@ def _load(path):
 
 
 def normalize(server):
-    s = str(server or '').strip().rstrip('/')
-    if not re.match(r'^https?://', s):
-        s = 'http://' + s
+    # (typed on the iDrive: the keyboard may capitalize the first letter or put a space after a dot)
+    s = re.sub(r'\s+', '', str(server or '')).rstrip('/')
+    m = re.match(r'^(https?)://', s, re.I)
+    s = (m.group(1).lower() + '://' + s[m.end():]) if m else 'http://' + s
+    s = re.sub(r'^(https?://)([^/:]+)', lambda x: x.group(1) + x.group(2).lower(), s)
     if not SERVER_RE.match(s):
         raise ValueError('xtream: the server address is not valid')
     return s

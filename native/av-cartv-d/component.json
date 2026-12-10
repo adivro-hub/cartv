@@ -1,7 +1,7 @@
 {
   "id": "av-cartv-d",
   "kind": "tool",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "GPL-3.0-or-later",
   "title": "CarTV service",
   "description": "The car side of CarTV: live TV from the user's own sources (M3U playlists and HLS streams added from the phone; none bundled), live channels of the user's Xtream Codes account (apxt.py), films and series from the user's own Jellyfin server (apjf.py: the server converts them to H.264), and videos sent from a phone on the hotspot (apimport.py); the sound through the BMW MediaPlayer, the picture decoded by ytdec into the mgu-render video layer (parked only, unless the app's Video while driving); controlled by the CarTV app over /run/av-cartv-d/ctl.sock. Forked from RideTube (GPL-3.0)",

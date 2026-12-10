@@ -2,7 +2,7 @@
   "id": "av_cartv",
   "title": "CarTV",
   "description": "CarTV in the car: live TV from your own sources (M3U playlists and HLS streams added from your phone) and your Xtream Codes IPTV account, films and series from your own Jellyfin server, and videos sent from your phone; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). No sources are included. Needs the av-cartv-d tool.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "GPL-3.0-or-later",
   "vendor": "custom",
   "loggingId": "OACV",
