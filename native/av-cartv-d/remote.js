@@ -446,7 +446,7 @@ Remote.prototype.onLine = function (r, c, line) {
     }
 };
 Remote.prototype.act = function (r, reply, ev) {
-    if (!this.h.hasApp()) return reply({ error: 'AntenaPlay is not open on the car' });
+    if (!this.h.hasApp()) return reply({ error: 'CarTV is not open on the car' });
     const now = Date.now();
     if (now - r.acted < this.o.remoteActMs) return reply({ error: 'Too fast: wait a moment' });   // each search costs a fetch
     r.acted = now;
