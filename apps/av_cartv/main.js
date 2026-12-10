@@ -101,7 +101,7 @@ const SUGGEST = ['TVR', 'Digi', 'Antena', 'Kanal D', 'Realitatea', 'Sport'];
 const SLOTS = ['BTN_S1', 'BTN_S2', 'BTN_S3', 'BTN_S4', 'BTN_S5', 'BTN_S6'];
 const TABS = ['emisiuni', 'seriale', 'filme', 'sport'];   // AntenaPlay's categories (yt.js AP_CATS)
 const NAMES = { home: 'Home', subs: 'Subscriptions', wl: 'Watch later', pl: 'Playlists', list: 'Playlist', results: 'Results', hist: 'History', health: 'Health check', remote: 'Phone remote', library: 'Library',
-    emisiuni: 'News', seriale: 'TV', filme: 'Entertainment', sport: 'Sport', show: 'Show', signin: 'Sign in' };
+    emisiuni: 'News', seriale: 'TV', filme: 'Entertainment', sport: 'Sport', acasa: 'Home', show: 'Show', signin: 'Sign in' };
 const FEED_MS = 15000;                                   // a feed with no answer by then is an error on screen
 const SIGNIN_URL = 'https://www.google.com/device';
 const APP_VERSION = String(mgu.SPEC.version).split('-')[0];   // (a localized build's "0.3.12-zh.cn.4": the release's)
@@ -991,7 +991,12 @@ mgu.run({
         ];
         void RAIL_YT;
         // rail entries of later packages: [mode, name, glyph, cap], shown when the service has the cap (none yet)
-        const RAIL_MORE = [].concat([] /* CarTV: no Library */, [
+        const RAIL_MORE = [
+            ['acasa', 'Home', (cv, x, y, c, bg) => {              // a house with a play mark on it: the films from home (Jellyfin)
+                cv.quad([[x, y - 19], [x + 20, y - 2], [x - 20, y - 2], [x, y - 19]], c);
+                cv.fillRect(x - 15, y - 4, 30, 22, c); tri(cv, x + 1, y + 7, 12, bg);
+            }, 'jellyfin'],
+        ].concat([] /* CarTV: no Library */, [
             ['library', 'Library', (cv, x, y, c) => {             // an arrow down onto a tray: on this car
                 cv.line(x, y - 17, x, y + 3, 5, c); cv.polyline([[x - 10, y - 6], [x, y + 5], [x + 10, y - 6]], 5, c);
                 cv.roundRect(x - 17, y + 11, 34, 5, 2.5, c);
@@ -1112,7 +1117,8 @@ mgu.run({
         /* AntenaPlay: a category (its sections as shelves), a show (its episodes, a grid) */
         let showFrom = 'emisiuni';
         function openShow(t) { if (mode !== 'show') showFrom = mode === 'results' ? 'results' : browse; model.openShow(t); show('show'); vs('show').sy = 0; vs('show').off = {}; }
-        const apError = (e) => (e === 'offline' ? translate('AntenaPlay is not reachable - check the car\'s internet connection') : e === 'signed out' ? translate('Sign in to AntenaPlay from your phone')
+        const apError = (e) => (e === 'jellyfin signed out' ? translate('Connect the car to Jellyfin from the phone remote')
+            : e === 'jellyfin' ? translate('The Jellyfin server is not reachable - is the computer at home on?') : e === 'offline' ? translate('AntenaPlay is not reachable - check the car\'s internet connection') : e === 'signed out' ? translate('Sign in to AntenaPlay from your phone')
             : e === 'failed' ? translate('AntenaPlay\'s page could not be read') : whole(e));
         AP_CATS.forEach((which) => {
             PAGES[which] = (cv) => {

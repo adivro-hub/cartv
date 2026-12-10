@@ -2619,8 +2619,8 @@ async function main() {
     });
 
     await t('hello: service version and caps; lang / region kept for the connection; a bad one dropped, never refused', async () => {
-        const FROZEN = ['health', 'related', 'hist', 'ytdlp', 'remote', 'proxy', 'stream', 'download', 'loop', 'comments', 'summary', 'ask', 'probe', 'live'];
-        assert.deepStrictEqual(CAPS, ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live'], 'what of the protocol answers for real (WP1: related, hist; WP4: health; WP9: remote; WP6: ytdlp; 0.5.0: download; 0.5.3: proxy, store or off; 0.5.8: loop; 0.5.9: comments, summary, ask; AntenaPlay 0.7.0: probe; CarTV 0.1.0: live)');
+        const FROZEN = ['health', 'related', 'hist', 'ytdlp', 'remote', 'proxy', 'stream', 'download', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin'];
+        assert.deepStrictEqual(CAPS, ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin'], 'what of the protocol answers for real (WP1: related, hist; WP4: health; WP9: remote; WP6: ytdlp; 0.5.0: download; 0.5.3: proxy, store or off; 0.5.8: loop; 0.5.9: comments, summary, ask; AntenaPlay 0.7.0: probe; live; jellyfin)');
         assert.ok(CAPS.every((x) => FROZEN.indexOf(x) >= 0), 'caps only from the frozen names');
         c.clear();
         c.send({ cmd: 'hello', app: '0.4.0', lang: 'ru', region: 'RU' });
@@ -4709,7 +4709,7 @@ async function main() {
             dr.state = 'playing'; dr.cur = { id: 'DemoVideo01', title: 'A <b>title</b>' }; dr.elapsed = 5000; dr.total = 60000;
             const s = await req('GET', '/api/status', { token: token });
             dr.state = 'idle'; dr.cur = null; dr.elapsed = dr.total = 0;
-            assert.deepStrictEqual([s.status, s.json], [200, { state: 'playing', id: 'DemoVideo01', title: 'A <b>title</b>', elapsed: 5000, total: 60000, signed_in: null }]);
+            assert.deepStrictEqual([s.status, s.json], [200, { state: 'playing', id: 'DemoVideo01', title: 'A <b>title</b>', elapsed: 5000, total: 60000, signed_in: null, upload: null }]);
         });
 
         await t('WP9 send: a link -> remote_do play, words -> remote_do search; other links, bad bodies, not JSON, past 16 KiB: refused', async () => {

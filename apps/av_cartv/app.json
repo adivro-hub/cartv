@@ -1,11 +1,11 @@
 {
   "id": "av_cartv",
   "title": "CarTV",
-  "description": "CarTV in the car: Romanian TV channels (news, TVR, sport, entertainment, music) from the broadcasters' own public streams, by category; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). Needs the av-cartv-d tool.",
-  "version": "0.1.8",
+  "description": "CarTV in the car: live TV from your own sources (M3U playlists and HLS streams added from your phone), films and series from your own Jellyfin server, and videos sent from your phone; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). No sources are included. Needs the av-cartv-d tool.",
+  "version": "0.1.0",
   "license": "GPL-3.0-or-later",
   "vendor": "custom",
-  "loggingId": "OAXT",
+  "loggingId": "OACV",
   "iconGlyph": "TV",
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
@@ -119,7 +119,7 @@
         [
           "button",
           "BTN_REMOTE",
-          "Phone: add sources"
+          "Phone remote"
         ],
         [
           "button",

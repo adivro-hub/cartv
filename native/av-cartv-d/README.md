@@ -231,6 +231,7 @@ Daemon → app:
 - `{"ev":"time","elapsed","total"}` (ms, ≤ 4/s).
 - `{"ev":"results","q","items":[tile],"shows":[tile]}`: an AntenaPlay tile is `{id, kind:"episode"|"show", title, url, date}`.
 - `{"ev":"ap_explore","which","sections"}`, `{"ev":"ap_show","url","title","items"}`, `{"ev":"ap_session","signed_in"}`: above.
+- `{"ev":"jf_session","signed_in":true}` (0.10.0, cap `jellyfin`): the phone page signed the car in to the Jellyfin server (`ap_explore` `acasa` lists it).
 - `{"ev":"thumb","id","w","h","rgba":"<base64 w*h*4 bytes>"}` (320x180; 160x90 from caches older than 0.1.6; the size comes
   from the length; a 320x180 line is ~307 kB).
 - `{"ev":"error","msg"}` (with `cmd` for a command not implemented yet). A play that failed carries `"offline":true` when
@@ -505,6 +506,36 @@ JSON block of the page that its script reads. The trust boundaries:
 - **Root to the app.** A phone action reaches the app as `remote_do`; the app checks it again (only while on, the id,
   200 characters) and carries it out as a tap would (the parked rule, the screen).
   The remote cannot be turned on while `ctl.sock` is shared with every app (else any app could open the port).
+- **0.9.0: a video from the phone.** The page's "Send the video to the car" box takes a file (Photos or Files, so a
+  video saved from the internet too). `POST /api/upload/start {name, size}` → root's `upload_begin` checks the size
+  (at most 16 GB, twice its size free plus 1 GB where the cache is) and answers a 64-bit token; `PUT
+  /api/upload/thumb?f=<token>` (optional: the video's 320x180 RGBA picture, drawn by the phone's browser) and `PUT
+  /api/upload/data?f=<token>` write `cache/upload/<token>.rgba|.part` (the web uid's folder, 0700, made by root), at
+  most the size announced; then `upload_done`. Root opens the file (`O_NOFOLLOW`, a regular file of that size) and hands
+  the fd to `apimport.py <cache/id>` run as the **fetch uid** (a stranger's file is never parsed by root), which writes
+  `audio.m4a` (the AAC track, its own sample entry), `video.h264` + `index.bin` (H.264 to Annex-B, as ytfetch's
+  AnnexB) and `meta.json`. A `saved/<id>` marker `{local: true, channel: "De pe telefon"}` makes it a download: in the
+  Library, played with no network and with the app's settings (Video while driving too), kept until removed;
+  `pumpDownload` never fetches one. One video at a time; the page reads the progress in `/api/status`'s `upload`.
+  Refused, with the reason on the phone: HEVC, another video codec, sound that is not AAC, no sound (the player keeps
+  time by the sound), fragmented MP4, MKV/AVI/WebM. A portrait video plays lying on its side (ytdec does not rotate):
+  the page says so. An upload under way keeps the remote on if the app goes away; a remote turned off cuts it.
+- **0.10.0: the user's own Jellyfin server** (cap `jellyfin`; `apjf.py`, used by `apfetch.py`). The page's Jellyfin
+  box: `POST /api/jf_login {server, user, password}` → root's `jf_login` (address `[http(s)://]host[:port]`, the same 5
+  wrong passwords count as `/api/login`'s) → `apfetch.py jf login` as the fetch uid, the password on its stdin only. It
+  keeps `cache/ap/jf/server.json` (0600: the server, the user id and Jellyfin's token, never the password). The category
+  `acasa` (`ap_explore`, the app's rail entry Home): Continua, Urmatorul episod, Seriale, Filme, Adaugate recent; a
+  series' page is `ap_show /jf/<item id>`, its episodes in order; search lists the server's matches first. A film or
+  episode is `j` + 10 base64url characters of its item id (`cache/ap/jf/ids.json` maps them back; a missing one is found by
+  listing the library); a series is `s9` + 8 digits. Posters: `https://<server>/Items/<id>/Images/Primary?...`
+  (`JF_IMG_RE` in ytd.js and thumb.js; Jellyfin's pictures need no token). Play: the server converts the film to an
+  HLS of H.264 TS segments (720p at most, 3 Mbit/s; 480p 1.5, 360p 0.8), with the Romanian subtitle stream (`rum`,
+  `ron`, `ro`) burnt into the picture when the file has one, read as an AntenaPlay episode's (window, RAM, restream);
+  the sound is the server's AAC conversion of the whole track (`/Audio/<id>/stream.aac`, one download, ~90x real
+  time), which becomes `audio.head.m4a` then `audio.m4a`. Every request to the server carries the token in its
+  `Authorization` header, never in an address, so `stream-info.json` holds none. A token the server no longer knows:
+  `jellyfin: signed out` (the app says to connect again from the phone; never AntenaPlay's sign-in page).
+  Not yet: progress reported back to Jellyfin, a subtitle choice in the app.
 
 ## Build and test
 

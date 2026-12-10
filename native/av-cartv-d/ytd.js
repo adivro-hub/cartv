@@ -7,6 +7,9 @@
 // 0.1.6: feed{which, items, shelves:[{title, items}]}, items carry meta (the tile's second line).
 // The car fetches (ytfetch.py), searches (InnerTube) and makes thumbs (thumb.js) itself, all as the fetch uid; playback starts while the video is still being fetched.
 // 0.5.0: downloads (library / download / remove, cache/saved/<id>): kept until removed, played with no network.
+// 0.9.0: a video sent from the phone (remote.js's upload, apimport.py) is such a download too ({local: true}).
+// 0.10.0 (cap jellyfin): the user's own Jellyfin server, signed in from the phone page (remote.js jf_login): its films and
+// series in the category acasa (ap_explore / ap_show /jf/<id>), played as an AntenaPlay episode (apfetch.py, apjf.py).
 // It never exits on its own: a stray exception is logged, audio is released, it goes idle.
 const fs = require('fs');
 const path = require('path');
@@ -25,8 +28,10 @@ const AP_SHOW_RE = /^s\d{1,9}$/;
 const isThumbId = (id) => isVid(id) || (typeof id === 'string' && AP_SHOW_RE.test(id));
 // as thumb.js's AP_IMG_RE (it checks again); a show's page on the site
 const AP_IMG_RE = /^https:\/\/(?:assets|ivm)\.antenaplay\.ro\/[\w\-/.]{1,300}\.(?:jpe?g|png)$/i;
+// a Jellyfin poster (apjf.py's img()), as thumb.js's JF_IMG_RE: any https server, this path only (Jellyfin's pictures need no token)
+const JF_IMG_RE = /^https:\/\/[A-Za-z0-9.-]{1,200}\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg$/;
 const AP_PATH_RE = /^\/[A-Za-z0-9][A-Za-z0-9_\-/]{0,200}$/;
-const AP_EXPLORE = ['emisiuni', 'seriale', 'filme', 'sport'];
+const AP_EXPLORE = ['emisiuni', 'seriale', 'filme', 'sport', 'acasa'];   // acasa: the user's Jellyfin server
 const AP_IMGS = 3000, AP_PAGES = 20, AP_TIMEOUT_MS = 60000;
 // a catalog card (apcat.py's {kind, id, title, url, img, date}) -> the app's tile {id, kind, title, url, date}, or null
 function apItem(c) {
@@ -42,13 +47,13 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.1.9';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.1.0';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
-const BUILT = '2026-12-08';
+const BUILT = '2026-12-10';
 // what `hello` says this build answers for real. The frozen names: health, related, hist (feed hist|liked), ytdlp,
 // remote, proxy, stream, download (library, download, remove, auto_download). A package adds its name here (through the integrator) once its command works
-const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live'];
+const CAPS = ['related', 'hist', 'health', 'remote', 'ytdlp', 'download', 'proxy', 'loop', 'comments', 'summary', 'ask', 'probe', 'live', 'jellyfin'];
 const LANG_RE = /^[a-z]{2}$/, REGION_RE = /^[A-Z]{2}$/;   // hello's lang ("ru") and region ("RU")
 // the log relay (send_logs posts <REPORT_URL>/v1/report): the only place reports go. MGU_YT_REPORT_URL or opts.reportUrl override it
 const REPORT_URL = '';   // fara relay: logurile nu pleaca la autorul RideTube (Send logs dezactivat pana avem unul)
@@ -120,6 +125,10 @@ function defaults() {
         ytTimeoutMs: 10000,
         keep: 0,             // played videos kept in the cache besides the downloads (0: deleted once played)
         minFreeMb: 4096,
+        // 0.9.0: a video from the phone (the remote page's upload): apimport.py as the fetch uid, the phone's file on its stdin
+        importer: ['/var/opt/mgu-python/current/bin/python3', '-I', path.join(here, 'apimport.py')],
+        uploadMaxMb: 16384,  // a phone's video at most this big
+        importMaxMs: 3600000, // an import still running after this long is killed
         dlStopFreeMb: 1024,  // a download under way stops below this much free (it starts again from scratch with minFreeMb)     // a download starts only with this much free where the cache is (/var/opt, shared with the Store)
         freeMb: null,        // (tests) dir -> MB free; null: df
         heldStopMs: 3000,    // paused but the player plays on: STOP again at most this often, then release the audio
@@ -1485,10 +1494,12 @@ function Daemon(o) {
     this.webUid = null;    // the phone remote's server (remote.js), picked when it is first turned on
     this.rc = new (require('./remote.js').Remote)(this.opts, {
         log: this.log, emit: (o) => this.emit(o), hasApp: () => !!this.client, shared: () => this.sockShared(), idRe: ID_RE,
-        uid: () => this.remoteUid(), geminiKey: (k) => this.setGeminiKey(k), apLogin: (e, pw) => this.apLogin(e, pw),
+        uid: () => this.remoteUid(), geminiKey: (k) => this.setGeminiKey(k), apLogin: (e, pw) => this.apLogin(e, pw), jfLogin: (s, u, pw) => this.jfLogin(s, u, pw),
+        uploadBegin: (name, size) => this.uploadBegin(name, size), uploadDone: (file) => this.uploadDone(file),
+        uploadAbort: (file) => this.uploadAbort(file), uploadDir: () => this.upDir(),
         addSource: (u, n) => this.addSource(u, n), clearSources: () => this.clearSources(),
         status: () => ({ state: this.state, id: this.cur ? this.cur.id : null, title: this.cur ? this.cur.title : null, elapsed: this.elapsed, total: this.total,
-            signed_in: this.apSigned })
+            signed_in: this.apSigned, upload: this.uploadStatus() })
     });
     this.account = new Account(this.opts, (o) => this.emit(o), () => tvClient(this.hl, this.gl));
 }
@@ -1900,6 +1911,7 @@ Daemon.prototype.start = async function () {
     this.timers.push(setInterval(() => this.guard(() => this.ytdlpTick()), this.opts.tickMs));
     this.timers.push(setInterval(() => this.guard(() => this.downloadTick()), this.opts.tickMs));
     this.keepWarm();
+    this.cleanUploads();
     this.prune();
     // The SOME/IP services may come up after us at boot: retry until the leftover check ran (logged when the reason changes)
     for (let last = null; ;) {
@@ -2078,7 +2090,8 @@ Daemon.prototype.onClient = function (c) {
         if (this.client !== c) return;
         this.client = null;
         this.log('client gone: stop');
-        this.rc.off('the app went away');
+        if (this.up && this.up.stage === 'receiving') this.log('remote: kept on until the phone\'s video has arrived');
+        else this.rc.off('the app went away');
         this.stop('idle').catch((e) => this.log('stop: ' + e));
     });
 };
@@ -2718,9 +2731,15 @@ Daemon.prototype.saved = function () {
 Daemon.prototype.libraryItems = function () {
     return this.saved().map((m) => {
         // (the one downloading: not ready until its fetcher is gone, which names it from its meta.json)
-        const busy = this.dl || this.dlStopping, ready = !(busy && busy.id === m.id) && isReady(path.join(this.opts.cacheDir, m.id));
+        const busy = this.dl || this.dlStopping, ready = !(busy && busy.id === m.id) && !m.importing && isReady(path.join(this.opts.cacheDir, m.id));
         const o = { id: m.id, title: String(m.title || m.id), channel: String(m.channel || ''), duration_s: m.duration_s > 0 ? m.duration_s : null, ready: ready };
         if (m.auto) o.auto = true;
+        if (m.local) {   // 0.9.0: from the phone (its marker's channel says so)
+            o.local = true;
+            if (!ready && this.up && this.up.id === m.id) o.pct = this.up.pct || 0;
+            else if (!ready) o.error = 'download failed';
+            return o;
+        }
         if (!ready && m.failed) o.error = 'download failed';
         else if (!ready && this.dl && this.dl.id === m.id) o.pct = this.dl.pct;
         else if (!ready && this.dlFull) o.error = 'not enough space';
@@ -2766,6 +2785,11 @@ Daemon.prototype.download = function (id, meta, quality) {
 };
 Daemon.prototype.remove = async function (id) {
     if (!isVid(id)) return this.emit({ ev: 'error', msg: 'bad id' });
+    if (this.up && this.up.id === id && this.up.child) {   // importing: stopped, and its close handler removes it all
+        this.up.removed = true;
+        try { this.up.child.kill('SIGKILL'); } catch (e) { /* gone */ }
+        return this.sendLibrary();
+    }
     const was = this.savedMeta(id);
     if (was && was.auto) (this.autoBad || (this.autoBad = {}))[id] = true;   // not brought back by the next Subscriptions look
     try { fs.unlinkSync(this.savedFile(id)); } catch (e) { /* not saved */ }
@@ -2789,7 +2813,7 @@ Daemon.prototype.pumpDownload = function () {
     if (!lease || Date.now() < (this.dlNetAt || 0)) return undefined;
     const wifi = /^wlan/.test(String(lease.interface));   // the auto ones on Wi-Fi only, as autoTick picks them
     const fails = this.dlFails || (this.dlFails = {}), cache = this.opts.cacheDir;
-    const next = this.saved().reverse().find((m) => !m.failed && (wifi || !m.auto) && (fails[m.id] || 0) < this.opts.dlTries && !isReady(path.join(cache, m.id)));
+    const next = this.saved().reverse().find((m) => !m.local && !m.failed && (wifi || !m.auto) && (fails[m.id] || 0) < this.opts.dlTries && !isReady(path.join(cache, m.id)));
     if (!next) { this.dlFull = false; return undefined; }
     const id = next.id, dir = path.join(cache, id);
     const failed = (e) => {
@@ -2878,6 +2902,181 @@ Daemon.prototype.stopDownload = function () {
         try { d.child.kill('SIGTERM'); } catch (e) { /* gone */ }
     });
 };
+// ---- 0.9.0: videos from the phone (remote.js's upload, apimport.py). The phone's file lands in cache/upload (the web
+// uid's, 0700) as <token>.part, with <token>.rgba beside it (its 320x180 picture, made by the phone's browser) when the
+// phone could make one. upload_begin checks the size against the free space and hands out the token; upload_done opens
+// the file here (no symlink, a regular file of the size announced) and gives that fd to apimport.py, run as the fetch
+// uid (it parses a stranger's file; root never does), which writes cache/<id> as a fetch leaves a video's folder. Its
+// saved/<id> marker ({local: true}) makes it a download: in the library, played with no network, kept until removed;
+// pumpDownload never fetches one. One video at a time. The page reads the progress in /api/status's `upload`.
+const UPLOAD_DIR = 'upload', UP_TOKEN_RE = /^[0-9a-f]{16}$/, UPA = require('./remote.js').UP_ANSWERS;
+const UP_CODES = ['hevc', 'codec', 'audio', 'noaudio', 'novideo', 'format', 'space'];
+const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+// a name as the phone sent it, for the library's title: no extension, no control or direction characters, one line
+function upTitle(name) {
+    const s = String(name || '').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]+/g, ' ')
+        .replace(/\.(mp4|mov|m4v|qt)$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.slice(0, 200) || 'Video';
+}
+Daemon.prototype.upDir = function () { return path.join(this.opts.cacheDir, UPLOAD_DIR); };
+// cache/upload: a real folder, the web uid's, 0700 (made here, in root's cache/: never swapped)
+Daemon.prototype.upPrepare = function () {
+    const d = this.upDir(), uid = this.remoteUid();
+    if (!fs.existsSync(d)) fs.mkdirSync(d, 0o700);
+    const st = fs.lstatSync(d);
+    if (!st.isDirectory()) throw new Error('upload: not a folder (a symlink?)');
+    if (!this.opts.noSetuid && st.uid !== uid) fs.chownSync(d, uid, uid);
+    fs.chmodSync(d, 0o700);
+    return d;
+};
+// the upload folder emptied (unlink never follows a link); with keep, that token's files stay
+Daemon.prototype.upClear = function (keep) {
+    let names = [];
+    try { names = fs.readdirSync(this.upDir()); } catch (e) { return; }
+    names.forEach((n) => {
+        if (keep && n.indexOf(keep + '.') === 0) return;
+        try { fs.unlinkSync(path.join(this.upDir(), n)); } catch (e) { this.log('upload: ' + n + ': ' + e.message); }
+    });
+};
+// at start: an upload or an import a restart cut (its marker still importing) goes, files and all
+Daemon.prototype.cleanUploads = function () {
+    this.upClear(null);
+    this.saved().filter((m) => m.local && m.importing).forEach((m) => {
+        try { fs.unlinkSync(this.savedFile(m.id)); } catch (e) { /* gone */ }
+        try { this.rmTree(path.join(this.opts.cacheDir, m.id)); } catch (e) { this.log('import ' + m.id + ': ' + e.message); }
+        this.log('import ' + m.id + ': cut by a restart, removed');
+    });
+};
+// remote.sock upload_begin {name, size} -> {ok, file: token} | {error}
+Daemon.prototype.uploadBegin = function (name, size) {
+    if (this.up && this.up.stage === 'receiving') {   // one the phone left before sending (nothing written for a minute): dropped
+        let t = this.up.at;
+        try { t = Math.max(t, fs.statSync(path.join(this.upDir(), this.up.token + '.part')).mtime.getTime()); } catch (e) { /* not started */ }
+        if (Date.now() - t > 60000) this.uploadAbort();
+    }
+    if (this.up) return this.up.stage === 'importing' ? UPA.importing : UPA.busy;
+    if (!(typeof size === 'number' && size > 0 && size === Math.floor(size))) return UPA.choose;
+    if (size > this.opts.uploadMaxMb * 1048576) return UPA.big;
+    const free = this.opts.freeMb ? this.opts.freeMb(this.opts.cacheDir) : freeMb(this.opts.cacheDir);
+    const need = Math.ceil(size / 1048576) * 2 + this.opts.dlStopFreeMb;   // the phone's file and the car's copy, a while both
+    if (!(free >= need)) { this.log('upload: ' + free + ' MB free, ' + need + ' needed'); return UPA.space; }
+    try { this.upPrepare(); this.upClear(null); } catch (e) { this.log('upload: ' + e.message); return UPA.cannot; }
+    const token = crypto.randomBytes(8).toString('hex');
+    this.up = { stage: 'receiving', token: token, title: upTitle(name), size: size, at: Date.now(), pct: 0 };
+    this.upLast = null;
+    this.log('upload: ' + Math.round(size / 1048576) + ' MB coming');
+    return { ok: true, file: token };
+};
+// remote.sock upload_abort {file}: the phone stopped (or the child saw a broken upload)
+Daemon.prototype.uploadAbort = function (token) {
+    if (!this.up || this.up.stage !== 'receiving' || (token !== undefined && token !== this.up.token)) return { ok: true };
+    this.log('upload: stopped before the end');
+    this.upLast = { state: 'failed', title: this.up.title, error: 'stopped' };
+    this.up = null;
+    this.upClear(null);
+    this.upEnded();
+    return { ok: true };
+};
+// the remote stayed on for an upload while the app had gone: off now
+Daemon.prototype.upEnded = function () { if (!this.client) this.rc.off('the app went away'); };
+// remote.sock upload_done {file} -> {ok} | {error}; the import starts
+Daemon.prototype.uploadDone = function (token) {
+    const up = this.up;
+    if (!up || up.stage !== 'receiving' || token !== up.token || !UP_TOKEN_RE.test(String(token))) return UPA.again;
+    let fd = null;
+    try {
+        fd = fs.openSync(path.join(this.upDir(), token + '.part'), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+        const st = fs.fstatSync(fd);
+        if (!st.isFile() || st.size !== up.size) throw new Error((st.isFile() ? st.size + ' bytes, ' + up.size + ' announced' : 'not a file'));
+    } catch (e) {
+        if (fd !== null) { try { fs.closeSync(fd); } catch (x) { /* closed */ } }
+        this.log('upload: ' + e.message);
+        this.uploadAbort(token);
+        return UPA.whole;
+    }
+    this.log('upload: arrived, importing');
+    this.startImport(up, fd);
+    this.upEnded();
+    return { ok: true };
+};
+Daemon.prototype.newLocalId = function () {
+    for (;;) {
+        const b = crypto.randomBytes(11);
+        let id = '';
+        for (let i = 0; i < 11; i++) id += ID_CHARS[b[i] & 63];
+        if (!fs.existsSync(path.join(this.opts.cacheDir, id)) && !this.isSaved(id)) return id;
+    }
+};
+Daemon.prototype.startImport = function (up, fd) {
+    const id = this.newLocalId(), dir = path.join(this.opts.cacheDir, id);
+    up.stage = 'importing';
+    up.id = id;
+    let child = null, err = null, done = null, sentPct = 0;
+    const finish = (ok) => {
+        if (this.up !== up) return;
+        this.up = null;
+        clearTimeout(up.timer);
+        if (ok && !up.removed) {
+            const m = this.savedMeta(id) || {};
+            delete m.importing;
+            m.duration_s = done.duration_s > 0 ? Math.round(done.duration_s) : null;
+            try { this.writeSaved(id, m); } catch (e) { this.log('import ' + id + ': ' + e.message); }
+            const pic = readFetchFile(path.join(this.upDir(), up.token + '.rgba'), (n) => n === 230400);   // the web uid's file
+            if (pic) {
+                const tdir = path.join(this.opts.cacheDir, 'thumbs');
+                try { mkdirp(tdir); fs.chmodSync(tdir, 0o700); fs.writeFileSync(path.join(tdir, id + '.rgba'), pic, { mode: 0o600 }); } catch (e) { this.log('import thumb: ' + e.message); }
+            }
+            this.upLast = { state: 'done', title: up.title, rotation: done.rotation > 0 ? done.rotation : 0 };
+            this.log('import ' + id + ': done, ' + m.duration_s + ' s' + (done.rotation ? ', rotated ' + done.rotation : ''));
+        } else {
+            try { fs.unlinkSync(this.savedFile(id)); } catch (e) { /* gone */ }
+            try { this.rmTree(dir); } catch (e) { this.log('import ' + id + ': ' + e.message); }
+            const code = up.removed ? 'removed' : (UP_CODES.filter((c) => String(err || '').indexOf(c + ':') === 0)[0] || 'failed');
+            this.upLast = { state: 'failed', title: up.title, error: code };
+            this.log('import ' + id + ': ' + (up.removed ? 'removed while importing' : 'failed: ' + String(err || 'exit').slice(0, 200)));
+        }
+        this.upClear(null);
+        this.sendLibrary();
+        this.prune();
+    };
+    try {
+        this.writeSaved(id, { title: up.title, channel: 'De pe telefon', duration_s: null, at: Date.now(), local: true, importing: true });
+        mkdirp(dir);
+        fs.chmodSync(dir, VIDEO_DIR_MODE);
+        this.chownFetch(dir);
+        const ids = this.opts.noSetuid ? {} : { uid: this.uid(), gid: this.uid() };
+        const cmd = this.opts.importer;
+        child = cp.spawn(cmd[0], cmd.slice(1).concat([dir, '--title', up.title]), Object.assign(ids, { cwd: '/', env: {}, stdio: [fd, 'pipe', 'pipe'] }));
+    } catch (e) {
+        err = 'failed: ' + e.message;
+        try { fs.closeSync(fd); } catch (x) { /* closed */ }
+        finish(false);
+        return;
+    }
+    try { fs.closeSync(fd); } catch (x) { /* the child has its own */ }
+    up.child = child;
+    up.timer = setTimeout(() => { err = err || 'failed: timeout'; try { child.kill('SIGKILL'); } catch (e) { /* gone */ } }, this.opts.importMaxMs);
+    this.sendLibrary();
+    readline.createInterface({ input: child.stdout }).on('line', (l) => this.guard(() => {
+        let e;
+        try { e = JSON.parse(l); } catch (x) { return; }
+        if (!e || typeof e !== 'object') return;
+        if (e.ev === 'progress' && e.pct >= 0) {
+            up.pct = Math.min(99, Math.floor(e.pct));
+            if (up.pct - sentPct >= 5) { sentPct = up.pct; this.sendLibrary(); }
+        } else if (e.ev === 'done') done = e;
+        else if (e.ev === 'error') err = String(e.msg || 'failed');
+    }));
+    readline.createInterface({ input: child.stderr }).on('line', (l) => this.log('apimport: ' + String(l).slice(0, 300)));
+    child.on('error', (e) => { err = err || 'failed: ' + e.message; });
+    child.on('close', (code) => this.guard(() => finish(code === 0 && !!done && !err)));
+};
+// /api/status's upload: {state: receiving|importing|done|failed, title, pct?, error?, rotation?} or null
+Daemon.prototype.uploadStatus = function () {
+    if (this.up) return { state: this.up.stage, title: this.up.title, pct: this.up.stage === 'importing' ? this.up.pct || 0 : null };
+    return this.upLast || null;
+};
+
 // ---- auto-downloads (the app's setting `auto_download` {max}, kept in state/autodl.json; absent: off): the max newest
 // Subscriptions videos not watched to the end (no Shorts, live or members-only, up to autoMaxS long), looked for every
 // autoEveryMs while signed in and on Wi-Fi (the uplink's wlan*: never on phone data, never with no lease). Their markers
@@ -3065,14 +3264,14 @@ Daemon.prototype.apRun = function (cmd, args, stdin) {
 Daemon.prototype.apRemember = function (cards) {
     (cards || []).forEach((c) => {
         const it = apItem(c);
-        if (!it || typeof c.img !== 'string' || !AP_IMG_RE.test(c.img)) return;
+        if (!it || typeof c.img !== 'string' || !(AP_IMG_RE.test(c.img) || JF_IMG_RE.test(c.img))) return;
         this.apImgs.delete(it.id);
         this.apImgs.set(it.id, c.img);
     });
     while (this.apImgs.size > AP_IMGS) this.apImgs.delete(this.apImgs.keys().next().value);
 };
 const apItems = (cards) => (Array.isArray(cards) ? cards : []).map(apItem).filter(Boolean);
-const apErr = (e) => (e.signedOut ? 'signed out' : e.noUid ? e.message : /offline|timeout|clock/.test(e.message) ? 'offline' : 'failed');
+const apErr = (e) => (/^jellyfin: (?:signed out|not signed in)/.test(e.message) ? 'jellyfin signed out' : /^jellyfin/.test(e.message) ? 'jellyfin' : e.signedOut ? 'signed out' : e.noUid ? e.message : /offline|timeout|clock/.test(e.message) ? 'offline' : 'failed');
 // `ap_explore` {which: emisiuni|seriale|filme|sport} -> {ev:'ap_explore', which, sections:[{title, items}]} | {.., error}
 Daemon.prototype.apExplore = async function (which) {
     if (TV_PAGES[which] && this.opts.tvPages !== false) return this.tvPage(which);   // (tests: tvPages false, the AntenaPlay catalog)
@@ -3132,6 +3331,20 @@ Daemon.prototype.apSignOut = function () {
     this.apSigned = false;
     try { fs.unlinkSync(this.cookieFile()); this.log('AntenaPlay: signed out'); } catch (e) { if (e.code !== 'ENOENT') this.log('sign out: ' + e.message); }
     return this.emit({ ev: 'ap_session', signed_in: false });
+};
+// the Jellyfin server from the phone page (0.10.0): {server, user, password} on the helper's stdin, never in argv,
+// env or a log line; the helper keeps only the server's token -> {ok} | {ok:false, error: wrong|offline|bad|failed}
+Daemon.prototype.jfLogin = async function (server, user, password) {
+    try {
+        await this.apRun('jf', ['login'], JSON.stringify({ server: String(server), user: String(user), password: String(password) }));
+        this.log('Jellyfin: signed in');
+        this.emit({ ev: 'jf_session', signed_in: true });
+        return { ok: true };
+    } catch (e) {
+        const m = e.message;
+        this.log('jellyfin login: ' + (/wrong user/.test(m) ? 'refused' : m.replace(/https?:\/\/\S+/g, '<server>')));
+        return { ok: false, error: /wrong user/.test(m) ? 'wrong' : /offline|timeout/.test(m) ? 'offline' : /not valid|needed/.test(m) ? 'bad' : 'failed' };
+    }
 };
 // login from the phone page: {email, password} on the helper's stdin, never in argv, env or a log line
 Daemon.prototype.apLogin = async function (email, password) {
@@ -4397,6 +4610,7 @@ Daemon.prototype.close = async function () {
     this.timers.forEach(clearInterval);
     [this.spare, this.extracting, this.ytdlpRun].forEach((x) => { if (x) { try { x.child.kill('SIGKILL'); } catch (e) { /* gone */ } } });
     this.spare = this.extracting = this.ytdlpRun = null;
+    if (this.up && this.up.child) { try { this.up.child.kill('SIGKILL'); } catch (e) { /* gone */ } }
     this.account.close();
     const rc = this.rc.close();   // the phone remote off and its rule removed, alongside the audio release (4 s exit)
     await Promise.all([this.stop(null), this.stopDownload()]);   // (a cut download starts again from scratch at the next start)

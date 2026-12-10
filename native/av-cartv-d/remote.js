@@ -20,6 +20,7 @@
  * remote.sock (the child is its only client): JSON lines, at most 4 KiB each.
  *   child -> root: {"rid":n,"cmd":"search","q"} | {"rid":n,"cmd":"play","id"} | {"rid":n,"cmd":"status"} | {"rid":n,"cmd":"gemini_key","key"}
  *                  | {"rid":n,"cmd":"ap_login","email","password"} (hooks.apLogin: apfetch.py login, the password on its stdin)
+ *                  | {"rid":n,"cmd":"jf_login","server","user","password"} (0.10.0, hooks.jfLogin: apfetch.py jf login, the same way)
  *   root -> child: {"rid":n,"ok":true} | {"rid":n,"error"} | {"rid":n,"status":{state,id,title,elapsed,total}}
  *   Those four only: root checks the id (ID_RE) and the query again, and nothing else reaches it (never ctl.sock's
  *   commands: auth, sign_out, feed, positions, send_logs...).
@@ -32,8 +33,16 @@
  *     GET  /api/status          {state, id, title, elapsed, total}
  *     POST /api/login {"email","password"}   the AntenaPlay account: the car signs in itself and keeps only the session's
  *                               cookies; the password is never logged or stored. 5 wrong ones: refused until the remote is off
- *     POST /api/send {"text"}   JSON only, 16 KiB at most: a YouTube video link -> play its id; another link -> 400;
+ *     POST /api/jf_login {"server","user","password"}   0.10.0, the user's Jellyfin server: the car keeps only its token;
+                               5 wrong ones: refused until the remote is off (one count with /api/login's)
+     POST /api/send {"text"}   JSON only, 16 KiB at most: a YouTube video link -> play its id; another link -> 400;
  *                               a Gemini API key (AIza...) -> saved for the video summary; any other text -> a search (at most 200 characters)
+ *     0.9.0, a video from the phone (the daemon's hooks uploadBegin / uploadDone / uploadAbort / uploadDir; ytd.js imports it):
+ *     POST /api/upload/start {"name","size"}   -> {"file": token}: root checked the size against the free space
+ *     PUT  /api/upload/thumb?f=<token>          exactly 230400 bytes, the video's 320x180 RGBA picture (optional)
+ *     PUT  /api/upload/data?f=<token>           the file itself, at most the size announced: <uploadDir>/<token>.part,
+ *                               then upload_done (root opens it and starts the import); a broken one: upload_abort
+ *     /api/status carries `upload` {state: receiving|importing|done|failed, title, pct, error, rotation} or null.
  *   The right token always passes. An address with 10 wrong tokens gets 429 for anything else until the remote is
  *   turned off (the next one has a new token anyway). Root refuses a phone action less than 1 s after the last one.
  *   Every word the phone shows is an English key of remote-strings.json, shown in the page's language.
@@ -58,12 +67,26 @@ const ID_RE = /^[A-Za-z0-9_-]{11}$/;   // ytd.js's ID_RE (root checks again with
 const TOKEN_RE = /^Bearer ([0-9a-f]{32})$/;
 const IFACE_RE = /^[A-Za-z0-9_.-]{1,15}$/;
 const GEMINI_KEY_RE = /^AIza[0-9A-Za-z_-]{35}$/;   // a Gemini API key pasted on the phone: saved for the video summary, never searched
+const UP_TOKEN_RE = /^[0-9a-f]{16}$/, THUMB_BYTES = 230400, UP_NAME_MAX = 300;
+// the daemon's answers to upload_begin / upload_done (ytd.js), here so the phone page's words cover them
+const UP_ANSWERS = {
+    busy: { error: 'Another video is on its way: wait for it' },
+    importing: { error: 'The car is still preparing the last video: wait for it' },
+    choose: { error: 'Choose a video' },
+    big: { error: 'The video is too big for the car' },
+    space: { error: 'Not enough space on the car' },
+    cannot: { error: 'The car could not take the video' },
+    again: { error: 'Send the video again' },
+    whole: { error: 'The video did not arrive whole: send it again' }
+};
 const Q_MAX = 200, TEXT_MAX = 2048, BODY_MAX = 16 * 1024, LINE_MAX = 4096, FAIL_MAX = 10;
 // LOGIN_MS: a login waits for the site (apfetch.py login: two pages and a check); ADD_MS: a source the car checks (tvfetch.py probe, 30 s at most)
 const ASK_MS = 5000, LOGIN_MS = 45000, ADD_MS = 40000;
 const LANGS = ['en', 'ro'];   // AntenaPlay's: Romanian, English for the keys
 // the phone's AntenaPlay login: an address-like email, a password; refused after LOGIN_FAILS wrong ones until the remote is off
 const EMAIL_RE = /^[^\s@\x00-\x1f]{1,100}@[^\s@\x00-\x1f]{1,100}$/, PW_MAX = 200, LOGIN_FAILS = 5;
+// a Jellyfin server's address as typed: [http(s)://]host[:port], nothing after (apjf.py checks it again)
+const JF_SERVER_RE = /^(?:https?:\/\/)?[A-Za-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
 // the hosts a pasted link may name, and the paths that carry a video id
 const HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'youtube-nocookie.com'];
 const ID_PATHS = ['shorts', 'live', 'embed', 'v'];
@@ -256,6 +279,7 @@ Remote.prototype.stop = function () {
     r.timers.forEach(clearInterval);
     clearTimeout(r.expiry);
     if (r.child) { try { r.child.stdin.end(); r.child.kill('SIGTERM'); } catch (e) { /* gone */ } }
+    if (this.h.uploadAbort) { try { this.h.uploadAbort(); } catch (e) { this.h.log('remote: upload: ' + e.message); } }   // a video arriving: cut
     if (r.client) r.client.destroy();
     if (r.server) r.server.close();
     try { fs.unlinkSync(this.o.remoteSock); } catch (e) { /* none */ }
@@ -335,9 +359,25 @@ Remote.prototype.onLine = function (r, c, line) {
         }, () => { r.adding = false; return reply({ error: 'Not added' }); });
     }
     case 'status': {
-        const s = this.h.status();
-        return reply({ status: { state: s.state, id: s.id || null, title: s.title || null, elapsed: s.elapsed || 0, total: s.total || 0, signed_in: typeof s.signed_in === 'boolean' ? s.signed_in : null } });
+        const s = this.h.status(), u = s.upload && typeof s.upload === 'object' ? s.upload : null;
+        return reply({ status: { state: s.state, id: s.id || null, title: s.title || null, elapsed: s.elapsed || 0, total: s.total || 0, signed_in: typeof s.signed_in === 'boolean' ? s.signed_in : null,
+            upload: u ? { state: String(u.state), title: String(u.title || ''), pct: u.pct >= 0 ? u.pct : null, error: u.error ? String(u.error) : null, rotation: u.rotation > 0 ? u.rotation : 0 } : null } });
     }
+    case 'upload_begin': {
+        if (!this.h.uploadBegin || typeof m.name !== 'string' || m.name.length > UP_NAME_MAX || typeof m.size !== 'number') return reply({ error: 'Not allowed' });
+        const now = Date.now();
+        if (now - r.acted < this.o.remoteActMs) return reply({ error: 'Too fast: wait a moment' });
+        r.acted = now;
+        this.touch(r);
+        return reply(this.h.uploadBegin(m.name, m.size));
+    }
+    case 'upload_done':
+        if (!this.h.uploadDone || typeof m.file !== 'string' || !UP_TOKEN_RE.test(m.file)) return reply({ error: 'Not allowed' });
+        this.touch(r);
+        return reply(this.h.uploadDone(m.file));
+    case 'upload_abort':
+        if (!this.h.uploadAbort || typeof m.file !== 'string' || !UP_TOKEN_RE.test(m.file)) return reply({ error: 'Not allowed' });
+        return reply(this.h.uploadAbort(m.file));
     case 'ap_login': {
         if (!this.h.apLogin || typeof m.email !== 'string' || typeof m.password !== 'string') return reply({ error: 'Not allowed' });
         const email = m.email.trim();
@@ -354,6 +394,26 @@ Remote.prototype.onLine = function (r, c, line) {
             if (x && x.ok) { r.loginFails = 0; return reply({ ok: true }); }
             if (x && x.error === 'wrong') { r.loginFails = (r.loginFails || 0) + 1; return reply({ error: 'AntenaPlay did not accept the email or the password' }); }
             if (x && x.error === 'offline') return reply({ error: 'The car is not online' });
+            return reply({ error: 'The car could not sign in' });
+        }, () => { r.loggingIn = false; return reply({ error: 'The car could not sign in' }); });
+    }
+    case 'jf_login': {
+        if (!this.h.jfLogin || typeof m.server !== 'string' || typeof m.user !== 'string' || typeof m.password !== 'string') return reply({ error: 'Not allowed' });
+        const server = m.server.trim(), user = m.user.trim();
+        if (!JF_SERVER_RE.test(server) || !user || user.length > 100 || m.password.length > PW_MAX) return reply({ error: 'Type the address of the Jellyfin server, the user and the password' });
+        if ((r.loginFails || 0) >= LOGIN_FAILS) return reply({ error: 'Too many wrong passwords: turn the phone remote off and on in the car' });
+        const now = Date.now();
+        if (r.loggingIn || now - r.acted < this.o.remoteActMs) return reply({ error: 'Too fast: wait a moment' });
+        r.acted = now;
+        r.loggingIn = true;
+        this.h.log('remote: phone Jellyfin login');   // (never the server, the user or the password)
+        this.touch(r);
+        return Promise.resolve(this.h.jfLogin(server, user, m.password)).then((x) => {
+            r.loggingIn = false;
+            if (x && x.ok) { r.loginFails = 0; return reply({ ok: true }); }
+            if (x && x.error === 'wrong') { r.loginFails = (r.loginFails || 0) + 1; return reply({ error: 'Jellyfin did not accept the user or the password' }); }
+            if (x && x.error === 'offline') return reply({ error: 'The car cannot reach the Jellyfin server' });
+            if (x && x.error === 'bad') return reply({ error: 'Type the address of the Jellyfin server, the user and the password' });
             return reply({ error: 'The car could not sign in' });
         }, () => { r.loggingIn = false; return reply({ error: 'The car could not sign in' }); });
     }
@@ -416,7 +476,8 @@ Remote.prototype.spawn = function (r) {
     };
     child.on('error', (e) => gone(e.message));
     child.on('exit', (code, sig) => gone(sig || 'exit ' + code));
-    this.send(r, { token: r.token, port: r.port, sock: this.o.remoteSock, page: this.o.remotePage, strings: this.o.remoteStrings, lang: this.lang || 'en' });
+    this.send(r, { token: r.token, port: r.port, sock: this.o.remoteSock, page: this.o.remotePage, strings: this.o.remoteStrings, lang: this.lang || 'en',
+        updir: this.h.uploadDir ? this.h.uploadDir() : null });
     this.send(r, { addr: r.addr });
     return true;
 };
@@ -432,7 +493,7 @@ function buildPage(html, strings, lang) {
     const page = String(html).replace('<html lang="en">', '<html lang="' + l + '">').replace('<!--words-->', () => block);   // (a function: a $' in a word stays a $')
     const script = (/<script>([\s\S]*?)<\/script>/.exec(page) || [null, ''])[1];
     const csp = "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" + crypto.createHash('sha256').update(script).digest('base64') +
-        "'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+        "'; connect-src 'self'; img-src 'none'; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     return { page, csp };
 }
 
@@ -513,7 +574,7 @@ function serve() {
             reply(res, 200, 'text/html; charset=utf-8', page, { 'Content-Security-Policy': csp });
             return;
         }
-        if (p !== '/api/status' && p !== '/api/send' && p !== '/api/login') { json(res, 404, { error: 'Not found' }); return; }
+        if (p !== '/api/status' && p !== '/api/send' && p !== '/api/login' && p !== '/api/jf_login' && UP_PATHS.indexOf(p) < 0) { json(res, 404, { error: 'Not found' }); return; }
         // the token first: the right one always passes (a flood of wrong ones never locks the passenger out)
         if (!authorised(req)) {
             const ip = String(req.socket.remoteAddress);
@@ -539,6 +600,20 @@ function serve() {
                     .then((m) => (m.ok ? json(res, 200, { ok: true, did: 'login' }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
                 b = null;
             });
+        } else if (p === '/api/jf_login' && req.method === 'POST') {
+            if (!/^application\/json\b/.test(req.headers['content-type'] || '')) { json(res, 415, { error: 'Only JSON is accepted' }); return; }
+            readBody(req, (err, text) => {
+                if (err) { json(res, 413, { error: 'Too long' }); return; }
+                let b = null;
+                try { b = JSON.parse(text); } catch (e) { /* below */ }
+                if (!b || typeof b !== 'object' || typeof b.server !== 'string' || typeof b.user !== 'string' || typeof b.password !== 'string') {
+                    json(res, 400, { error: 'Type the address of the Jellyfin server, the user and the password' });
+                    return;
+                }
+                ask({ cmd: 'jf_login', server: b.server, user: b.user, password: b.password }, LOGIN_MS)
+                    .then((m) => (m.ok ? json(res, 200, { ok: true, did: 'jf_login' }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
+                b = null;
+            });
         } else if (p === '/api/send' && req.method === 'POST') {
             if (!/^application\/json\b/.test(req.headers['content-type'] || '')) { json(res, 415, { error: 'Only JSON is accepted' }); return; }
             readBody(req, (err, text) => {
@@ -556,7 +631,7 @@ function serve() {
                 const id = parseLink(t), q = id === undefined ? cleanQuery(t) : null;
                 // CarTV: "sterge sursele" clears "Sursele mele"; another link (not YouTube) is added there: a stream
                 // or an M3U playlist, the words before it its name ("Nume https://...")
-                if (/^\s*(ș|ş|s)terge sursele\s*$/i.test(t)) {
+                if (/^\s*((ș|ş|s)terge sursele|delete sources)\s*$/i.test(t)) {
                     ask({ cmd: 'clear_sources' }).then((m) => (m.ok ? json(res, 200, { ok: true, did: 'clear_sources' }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
                     return;
                 }
@@ -571,7 +646,67 @@ function serve() {
                 const req2 = id ? { cmd: 'play', id } : { cmd: 'search', q };
                 ask(req2).then((m) => (m.ok ? json(res, 200, { ok: true, did: req2.cmd }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
             });
-        } else json(res, 405, { error: 'Not allowed' });
+        } else if (UP_PATHS.indexOf(p) >= 0) upload(p, req, res, fail);
+        else json(res, 405, { error: 'Not allowed' });
+    };
+
+    /* -- 0.9.0: a video from the phone. One at a time: start (root says yes and the token), its picture, the file -- */
+    const UP_PATHS = ['/api/upload/start', '/api/upload/thumb', '/api/upload/data'];
+    let cur = null;   // {file, size, got}: the upload root said yes to
+    const upFile = (f, ext) => path.join(String(cfg.updir), f + ext);
+    const upload = (p, req, res, fail) => {
+        const q = url.parse(String(req.url || ''), true).query || {};
+        if (p === '/api/upload/start' && req.method === 'POST') {
+            if (!cfg.updir) { json(res, 404, { error: 'Not found' }); return; }
+            readBody(req, (err, text) => {
+                if (err) { json(res, 413, { error: 'Too long' }); return; }
+                let b = null;
+                try { b = JSON.parse(text); } catch (e) { /* below */ }
+                const name = b && typeof b.name === 'string' ? b.name.slice(0, UP_NAME_MAX) : '';
+                const size = b && typeof b.size === 'number' ? b.size : -1;
+                ask({ cmd: 'upload_begin', name, size }).then((m) => {
+                    if (!m.ok || typeof m.file !== 'string' || !UP_TOKEN_RE.test(m.file)) { json(res, 422, { error: String(m.error || 'Not allowed') }); return; }
+                    cur = { file: m.file, size, got: 0 };
+                    json(res, 200, { ok: true, file: m.file });
+                }, fail);
+            });
+            return;
+        }
+        if (req.method !== 'PUT') { json(res, 405, { error: 'Not allowed' }); return; }
+        const c = cur;
+        if (!c || q.f !== c.file) { json(res, 409, { error: 'Send the video again' }); return; }
+        const thumb = p === '/api/upload/thumb', max = thumb ? THUMB_BYTES : c.size;
+        const len = Number(req.headers['content-length']);
+        if (!(len >= 0) || len > max || (thumb && len !== THUMB_BYTES)) { json(res, 413, { error: 'The video is not the size announced' }); req.resume(); return; }
+        let out;
+        try { out = fs.createWriteStream(upFile(c.file, thumb ? '.rgba' : '.part'), { flags: 'wx', mode: 0o600 }); } catch (e) { json(res, 500, { error: 'The car could not take the video' }); return; }
+        let got = 0, broken = false;
+        const drop = (code, msg) => {
+            if (broken) return;
+            broken = true;
+            out.destroy();
+            try { fs.unlinkSync(upFile(c.file, thumb ? '.rgba' : '.part')); } catch (e) { /* none */ }
+            if (!thumb && cur === c) { cur = null; ask({ cmd: 'upload_abort', file: c.file }).catch(() => {}); }
+            if (!res.headersSent && !res.finished) json(res, code, { error: msg });
+        };
+        out.on('error', (e) => { say('upload: ' + (e.code || e.message)); drop(507, e.code === 'ENOSPC' ? 'Not enough space on the car' : 'The car could not take the video'); });
+        req.on('data', (d) => {
+            got += d.length;
+            if (got > max) { drop(413, 'The video is not the size announced'); req.pause(); }
+        });
+        req.on('aborted', () => drop(400, 'The upload stopped'));
+        req.on('close', () => { if (!req.complete) drop(400, 'The upload stopped'); });   // (the phone left the hotspot)
+        req.on('error', () => drop(400, 'The upload stopped'));
+        req.pipe(out);
+        out.on('finish', () => {
+            if (broken) return;
+            if (got !== len) { drop(400, 'The upload stopped'); return; }
+            if (thumb) { json(res, 200, { ok: true }); return; }
+            if (got !== c.size) { drop(400, 'The video is not the size announced'); return; }
+            cur = null;
+            ask({ cmd: 'upload_done', file: c.file }, 15000)
+                .then((m) => (m.ok ? json(res, 200, { ok: true }) : json(res, 422, { error: String(m.error || 'Not allowed') })), fail);
+        });
     };
 
     /* -- listening: 127.0.0.1 always, the hotspot address while there is one -- */
@@ -628,6 +763,6 @@ function serve() {
     process.stdin.on('end', () => process.exit(0));
 }
 
-module.exports = { Remote, parseLink, cleanQuery, buildPage, TAG, Q_MAX, LANGS };
+module.exports = { Remote, parseLink, cleanQuery, buildPage, TAG, Q_MAX, LANGS, UP_ANSWERS };
 
 if (require.main === module && process.argv[2] === 'serve') serve();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>AntenaPlay remote</title>
+<title>CarTV remote</title>
 <!--words-->
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#151515;--mut:#666;--line:#d9d9de;--card:#f4f4f5;--acc:#cc0000;--bad:#b3261e}
@@ -25,6 +25,9 @@ button:disabled{opacity:.5}
 #msg{min-height:1.5em;margin:12px 0 0}
 #msg.bad,#locked{color:var(--bad)}
 .hint{color:var(--mut);font-size:.9rem}
+input[type=file]{padding:8px}
+progress{width:100%;height:10px;margin:12px 0 0;accent-color:var(--acc)}
+#upmsg.bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -36,15 +39,36 @@ button:disabled{opacity:.5}
     <p id="title"></p>
     <p id="time"></p>
   </div>
+  <form id="jf" class="card" autocomplete="on">
+    <p class="lbl" data-t="Jellyfin server (films and series from home)">Jellyfin server (films and series from home)</p>
+    <label for="jfs" data-t="Server address">Server address</label>
+    <input id="jfs" type="url" maxlength="200" placeholder="https://server.example.ts.net" autocapitalize="off" spellcheck="false" required>
+    <label for="jfu" data-t="User">User</label>
+    <input id="jfu" type="text" maxlength="100" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="jfp" data-t="Password">Password</label>
+    <input id="jfp" type="password" maxlength="200" autocomplete="current-password">
+    <button id="jfgo" type="submit" data-t="Connect the car to Jellyfin">Connect the car to Jellyfin</button>
+    <p id="jfmsg" role="status"></p>
+    <p class="hint" data-t="The car keeps only the server's key, never the password. The films show in CarTV, Home.">The car keeps only the server's key, never the password. The films show in CarTV, Home.</p>
+  </form>
+  <form id="up" class="card">
+    <label for="file" data-t="A video from this phone">A video from this phone</label>
+    <input id="file" type="file" accept="video/mp4,video/quicktime,video/x-m4v,video/*,.mp4,.mov,.m4v">
+    <button id="upgo" type="submit" data-t="Send the video to the car">Send the video to the car</button>
+    <progress id="upbar" max="100" value="0" hidden></progress>
+    <p id="upmsg" role="status"></p>
+    <p class="hint" data-t="It goes to CarTV, On this car, and plays there with the same settings. Keep CarTV open on the car and this phone's screen on until it has arrived.">It goes to CarTV, On this car, and plays there with the same settings. Keep CarTV open on the car and this phone's screen on until it has arrived.</p>
+    <p class="hint" data-t="The car plays MP4 or MOV with H.264 video and AAC sound: most videos saved from the internet, and iPhone videos filmed with Settings, Camera, Formats, Most Compatible. HEVC (High Efficiency, the iPhone's default), MKV and AVI do not play: convert them to MP4 H.264 first.">The car plays MP4 or MOV with H.264 video and AAC sound: most videos saved from the internet, and iPhone videos filmed with Settings, Camera, Formats, Most Compatible. HEVC (High Efficiency, the iPhone's default), MKV and AVI do not play: convert them to MP4 H.264 first.</p>
+  </form>
   <form id="form">
     <label for="text" data-t="Add a source: the address of a stream (.m3u8) or of an M3U playlist">Add a source: the address of a stream (.m3u8) or of an M3U playlist</label>
-    <textarea id="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nume https://..."></textarea>
+    <textarea id="text" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Name https://..."></textarea>
     <button id="send" type="submit" data-t="Add to the car">Add to the car</button>
     <p id="msg" role="status"></p>
   </form>
-  <p class="hint" data-t="The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: sterge sursele. What you add is your responsibility; encrypted (DRM) streams do not play.">The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: sterge sursele. What you add is your responsibility; encrypted (DRM) streams do not play.</p>
+  <p class="hint" data-t="The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: delete sources. What you add is your responsibility; encrypted (DRM) streams do not play.">The sources show first on the TV page, under My sources, on this car only. A name may go before the address. To empty the list, send: delete sources. What you add is your responsibility; encrypted (DRM) streams do not play.</p>
 </div>
-<p id="locked" hidden data-t="Scan the code on the car's screen again (CarTV, menu, Phone: add sources). The phone must be on the car's Wi-Fi hotspot.">Scan the code on the car's screen again (CarTV, menu, Phone: add sources). The phone must be on the car's Wi-Fi hotspot.</p>
+<p id="locked" hidden data-t="Scan the code on the car's screen again (CarTV, menu, Phone remote). The phone must be on the car's Wi-Fi hotspot.">Scan the code on the car's screen again (CarTV, menu, Phone remote). The phone must be on the car's Wi-Fi hotspot.</p>
 </main>
 <script>
 (function () {
@@ -94,11 +118,23 @@ function status() {
     $('state').textContent = STATES[s.state] || STATES.idle;
     $('title').textContent = s.title && s.state !== 'idle' ? String(s.title) : '';
     $('time').textContent = s.total && (s.state === 'playing' || s.state === 'paused') ? clock(s.elapsed) + ' / ' + clock(s.total) : '';
+    upstatus(s.upload);
   }, function (e) {
     if (e.message) { $('state').textContent = T('The car does not answer: the phone remote may be off'); }
   });
 }
 function say(text, bad, el) { el = $(el ? el : 'msg'); el.textContent = text; el.className = bad ? 'bad' : ''; }
+$('jf').onsubmit = function (ev) {
+  ev.preventDefault();
+  var s = $('jfs').value.trim(), u = $('jfu').value.trim(), p = $('jfp').value;
+  if (!s || !u) { return; }
+  $('jfgo').disabled = true;
+  say(T('Signing in...'), false, 'jfmsg');
+  api('POST', '/api/jf_login', { server: s, user: u, password: p }).then(function () {
+    $('jfp').value = '';
+    say(T('Done: the car is connected to Jellyfin'), false, 'jfmsg');
+  }, function (er) { if (er.message) { say(T(er.message), true, 'jfmsg'); } }).then(function () { p = null; $('jfgo').disabled = false; });
+};
 $('form').onsubmit = function (ev) {
   ev.preventDefault();
   var v = $('text').value.trim();
@@ -111,6 +147,107 @@ $('form').onsubmit = function (ev) {
     $('text').value = '';
     setTimeout(status, 1500);
   }, function (e) { if (e.message) { say(T(e.message), true); } }).then(function () { $('send').disabled = false; });
+};
+/* ---- a video from this phone: its picture (320x180, made here), start, the picture, the file; the car then prepares it ---- */
+var sending = false, wake = null;
+var UPERR = {
+  hevc: T('This video is HEVC (H.265): the car plays only H.264. Film with Most Compatible, or convert it to MP4 H.264.'),
+  codec: T('The car cannot play the format of this video: convert it to MP4 H.264.'),
+  audio: T('The sound is not AAC: convert the video to MP4 with AAC sound.'),
+  noaudio: T('The video has no sound: the car needs one to play it.'),
+  novideo: T('There is no video in this file.'),
+  format: T('This is not an MP4 or MOV file the car can read.'),
+  space: T('Not enough space on the car'),
+  stopped: T('The upload stopped'),
+  removed: T('Removed on the car'),
+  failed: T('The car could not prepare the video')
+};
+function mb(n) { return (n / 1048576).toFixed(n < 104857600 ? 1 : 0); }
+function picture(file) {
+  // one frame near the start, fitted into 320x180 on black; null when the browser cannot show it (the car still can)
+  return new Promise(function (resolve) {
+    var v = document.createElement('video'), u = null, done = false;
+    var end = function (x) { if (done) { return; } done = true; clearTimeout(t); try { v.removeAttribute('src'); v.load(); } catch (e) { /* gone */ } if (u) { URL.revokeObjectURL(u); } resolve(x); };
+    var t = setTimeout(function () { end(null); }, 6000);
+    try { u = URL.createObjectURL(file); } catch (e) { end(null); return; }
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    v.onerror = function () { end(null); };
+    v.onloadedmetadata = function () { try { v.currentTime = Math.min(1, (v.duration || 0) / 10); } catch (e) { end(null); } };
+    v.onseeked = function () {
+      try {
+        var c = document.createElement('canvas'); c.width = 320; c.height = 180;
+        var g = c.getContext('2d'), w = v.videoWidth, h = v.videoHeight;
+        if (!w || !h) { end(null); return; }
+        var s = Math.min(320 / w, 180 / h), dw = Math.round(w * s), dh = Math.round(h * s);
+        g.fillStyle = '#000'; g.fillRect(0, 0, 320, 180);
+        g.drawImage(v, (320 - dw) / 2, (180 - dh) / 2, dw, dh);
+        end({ rgba: new Uint8Array(g.getImageData(0, 0, 320, 180).data.buffer), portrait: h > w });
+      } catch (e) { end(null); }
+    };
+    v.src = u;
+  });
+}
+function put(path, body, onprogress) {
+  return new Promise(function (resolve, reject) {
+    var x = new XMLHttpRequest();
+    x.open('PUT', path);
+    x.setRequestHeader('Authorization', 'Bearer ' + token);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    if (onprogress) { x.upload.onprogress = function (e) { if (e.lengthComputable) { onprogress(e.loaded, e.total); } }; }
+    x.onload = function () {
+      if (x.status === 401) { locked(); reject(new Error('')); return; }
+      var j = {};
+      try { j = JSON.parse(x.responseText); } catch (e) { j = {}; }
+      if (x.status >= 200 && x.status < 300) { resolve(j); } else { reject(new Error(j.error || 'Something went wrong')); }
+    };
+    x.onerror = function () { reject(new Error('The upload stopped')); };
+    x.onabort = x.onerror;
+    x.send(body);
+  });
+}
+function upsay(text, bad) { var el = $('upmsg'); el.textContent = text; el.className = bad ? 'bad' : ''; }
+function upstatus(u) {
+  if (sending || !u) { return; }
+  $('upbar').hidden = u.state !== 'importing';
+  if (u.state === 'importing') { $('upbar').value = u.pct || 0; upsay(T('The car is preparing the video...') + ' ' + (u.pct || 0) + ' %'); }
+  else if (u.state === 'done') { upsay(T('Done: it is in CarTV, On this car') + (u.rotation ? ' ' + T('It was filmed upright: on the car it shows lying on its side.') : '')); }
+  else if (u.state === 'failed') { upsay(UPERR[u.error] || UPERR.failed, true); }
+}
+$('up').onsubmit = function (ev) {
+  ev.preventDefault();
+  var f = $('file').files && $('file').files[0];
+  if (!f || sending) { if (!f) { upsay(T('Choose a video'), true); } return; }
+  sending = true;
+  $('upgo').disabled = true;
+  $('upbar').hidden = false; $('upbar').value = 0;
+  upsay(T('Getting ready...'));
+  try { if (navigator.wakeLock) { navigator.wakeLock.request('screen').then(function (w) { wake = w; }, function () { /* not allowed */ }); } } catch (e) { /* none */ }
+  var pic = null, tok = null;
+  picture(f).then(function (p) {
+    pic = p;
+    return api('POST', '/api/upload/start', { name: f.name, size: f.size });
+  }).then(function (j) {
+    tok = j.file;
+    return pic ? put('/api/upload/thumb?f=' + tok, pic.rgba).catch(function () { /* the picture is a nicety */ }) : null;
+  }).then(function () {
+    return put('/api/upload/data?f=' + tok, f, function (got, all) {
+      var pct = Math.floor(got * 100 / all);
+      $('upbar').value = pct;
+      upsay(T('Sending...') + ' ' + pct + ' % (' + mb(got) + ' / ' + mb(all) + ' MB)');
+    });
+  }).then(function () {
+    sending = false;
+    $('file').value = '';
+    upsay(T('Sent: the car is preparing the video...') + (pic && pic.portrait ? ' ' + T('It was filmed upright: on the car it shows lying on its side.') : ''));
+    status();
+  }, function (e) {
+    sending = false;
+    $('upbar').hidden = true;
+    if (e.message) { upsay(T(e.message), true); }
+  }).then(function () {
+    $('upgo').disabled = false;
+    if (wake) { try { wake.release(); } catch (e) { /* gone */ } wake = null; }
+  });
 };
 if (!token) { locked(); return; }
 status();

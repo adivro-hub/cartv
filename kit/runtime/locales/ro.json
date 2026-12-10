@@ -160,6 +160,8 @@
   "{count} episode|{count} episodes": "{count} episod|{count} episoade|{count} de episoade",
   "AntenaPlay is not reachable - check the car's internet connection": "AntenaPlay nu răspunde - verifică internetul maşinii",
   "Sign in to AntenaPlay from your phone": "Conectează-te la AntenaPlay de pe telefon",
+  "Connect the car to Jellyfin from the phone remote": "Conectează mașina la Jellyfin din telecomanda de pe telefon",
+  "The Jellyfin server is not reachable - is the computer at home on?": "Serverul Jellyfin nu răspunde - e pornit calculatorul de acasă?",
   "AntenaPlay's page could not be read": "Pagina AntenaPlay nu a putut fi citită",
   "The car is signed in to AntenaPlay": "Maşina e conectată la AntenaPlay",
   "Starting the episode...": "Pornesc episodul...",

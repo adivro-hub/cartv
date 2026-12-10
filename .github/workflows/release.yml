@@ -1,5 +1,5 @@
 # Editia pentru MGU Store: construieste totul pe Linux (ytdec, aplicatia, serviciul) si pune fisierele in release-ul
-# `catalog`. Repo-ul e privat: catalog.json primeste adresele API ale fisierelor (masina le descarca cu tokenul ei).
+# `catalog`. Repo privat: catalog.json primeste adresele API ale fisierelor (masina le descarca cu tokenul ei); public: linkurile release-ului.
 # Pornire manuala: Actions -> release -> Run workflow (sau: gh workflow run release.yml).
 # SDK-ul BMW nu e aici: build.py vrea doar un modul oap-sdk de pus in pachet, iar release.py il scoate din pachet
 # (unitatea il ia de la o aplicatie BMW deja instalata). Stub-ul de mai jos nu contine nimic de la BMW.
@@ -54,5 +54,8 @@ jobs:
             --notes "Fisierele pentru MGU Store (catalog.json si pachetele). Facut de .github/workflows/release.yml."
           find dist/release -type f ! -name catalog.json -print0 | xargs -0 gh release upload catalog --clobber
           gh api "repos/${GITHUB_REPOSITORY}/releases/tags/catalog" > "$RUNNER_TEMP/release.json"
-          python3 tools/private_urls.py "$RUNNER_TEMP/release.json"
+          # a private repository: the car downloads the assets through the API with its token; a public one keeps release.py's links
+          if [ "$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate -q .isPrivate)" = "true" ]; then
+            python3 tools/private_urls.py "$RUNNER_TEMP/release.json"
+          fi
           gh release upload catalog dist/release/catalog.json --clobber

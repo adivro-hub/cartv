@@ -13,6 +13,8 @@ const W = 320, H = 180, MAX = 4 * 1024 * 1024, TIMEOUT_MS = 8000, AV = 64;
 const AVATAR_RE = /^https:\/\/(yt[34]\.(?:ggpht|googleusercontent)\.com)(\/[\w\-/.=~]{1,300})$/;
 // as ytd.js's AP_IMG_RE: https, AntenaPlay's two image hosts, a plain path to a .jpg/.jpeg/.png
 const AP_IMG_RE = /^https:\/\/((?:assets|ivm)\.antenaplay\.ro)(\/[\w\-/.]{1,300}\.(?:jpe?g|png))$/i;
+// as ytd.js's JF_IMG_RE: a poster of the user's Jellyfin server (any https host, this path only; no token needed)
+const JF_IMG_RE = /^https:\/\/([A-Za-z0-9.-]{1,200})(\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg)$/;
 
 // as ytd.js's uplinkLookup (Node 8 there); Node 22's autoSelectFamily asks with {all: true}
 function uplinkLookup(leaseFile) {
@@ -129,7 +131,7 @@ function thumbRgba(jpeg, w, h, fit) {
 
 // an AntenaPlay picture URL -> [host, path], or null when not one of its image hosts
 function apWhere(u) {
-    const m = AP_IMG_RE.exec(String(u || ''));
+    const m = AP_IMG_RE.exec(String(u || '')) || JF_IMG_RE.exec(String(u || ''));
     return m && m[2].indexOf('..') < 0 && m[2].indexOf('//') < 0 ? [m[1].toLowerCase(), m[2]] : null;
 }
 

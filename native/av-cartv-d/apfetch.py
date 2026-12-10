@@ -11,6 +11,8 @@
   apfetch.py login --cache-dir <d> --cookies <f>      one JSON line on stdin {"email","password"} -> {"ev":"login"}
   apfetch.py session --cache-dir <d> --cookies <f>    {"ev":"session","signed_in":bool}
   apfetch.py catalog explore|show|search <arg> --cache-dir <d> --cookies <f>   {"ev":"catalog",...}
+  apfetch.py jf login|session|sign_out --cache-dir <d>   the user's Jellyfin server (apjf.py; login: {"server","user",
+                  "password"} on stdin) -> {"ev":"jf","signed_in","server"}; catalog explore acasa / show /jf/<id> list it
 
 login: the site's own form (/intra-in-cont, its CSRF token), then only the session's cookies are kept in <f> (0600,
 the fetch uid's). The password comes on stdin only (never argv, env, a file or a log line) and is dropped after the
@@ -45,6 +47,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # -I leaves the
 import ytfetch as Y   # noqa: E402
 import aphls as H     # noqa: E402
 import apcat as C     # noqa: E402
+import apjf as J      # noqa: E402
+
+JF = None        # the Jellyfin server (apjf.Server), made in main() from --cache-dir
+HEIGHT = 720     # --height, for a Jellyfin lookup (the server converts to it)
 
 BASE = os.environ.get('AP_BASE') or 'https://antenaplay.ro'   # AP_BASE: the tests' local server only
 HOST = 'antenaplay.ro'
@@ -63,11 +69,16 @@ class HTTPStatus(OSError):
         self.code = code
 
 
-def get(url, headers=None, timeout=20, limit=None):
-    """-> (final url, body bytes); HTTPStatus for an answer >= 400"""
+def get(url, headers=None, timeout=20, limit=None, data=None):
+    """-> (final url, body bytes); HTTPStatus for an answer >= 400. The Jellyfin server's own URLs get its token
+    (a header) and no AntenaPlay referer"""
     h = {'User-Agent': UA, 'Referer': BASE + '/', 'Accept-Language': 'ro-RO,ro;q=0.9'}
+    jh = JF.headers_for(url) if JF is not None else None
+    if jh:
+        del h['Referer']
+        h.update(jh)
     h.update(headers or {})
-    req = urllib.request.Request(url, headers=h)
+    req = urllib.request.Request(url, headers=h, data=data)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=Y.tls_ctx()) as r:
             return r.geturl(), r.read(limit) if limit else r.read()
@@ -184,7 +195,11 @@ def catalog_cmd(a):
     Y.install_dns(a.lease)
     w = Web(a.cookies)
     try:
-        if kind == 'explore':
+        if kind == 'explore' and arg == J.EXPLORE or kind == 'show' and arg.startswith('/jf/'):
+            if not JF.signed_in:
+                Y.fail('jellyfin: not signed in, sign in from the phone remote')
+            data = JF.explore() if kind == 'explore' else JF.show(arg)
+        elif kind == 'explore':
             if arg not in C.EXPLORE:
                 Y.fail('catalog: explore emisiuni|seriale|filme|sport')
             data = C.explore(w, arg)
@@ -192,8 +207,17 @@ def catalog_cmd(a):
             data = C.show(w, arg, a.pages)
         elif kind == 'search':
             data = C.search(w, arg[:200])
+            if JF.signed_in:   # the films at home first
+                try:
+                    j = JF.search(arg[:200])
+                    data = {'shows': j['shows'] + list(data.get('shows') or []),
+                            'episodes': j['episodes'] + list(data.get('episodes') or [])}
+                except (OSError, ValueError, J.SignedOut) as e:
+                    print(f'jf search: {e}', file=sys.stderr, flush=True)
         else:
             Y.fail('catalog: explore|show|search')
+    except J.SignedOut as e:
+        Y.fail(str(e))
     except OSError as e:
         Y.fail(Y.clock_wrong(e) or f'catalog offline: {e}')
     except (ValueError, KeyError, IndexError, AttributeError) as e:
@@ -211,8 +235,24 @@ def meta_text(page, *pats):
     return ''
 
 
+def jf_film(vid):
+    """a Jellyfin film's short id (apjf: "j" + 10 characters) that the server knows"""
+    if not vid.startswith('j') or JF is None or not JF.signed_in:
+        return False
+    try:
+        return bool(JF.guid_of(vid))
+    except (OSError, ValueError, J.SignedOut):
+        return False
+
+
 def lookup(vid, cookies):
-    """the episode page with the user's session -> info {id, hls, title, channel, thumb, expires, at}"""
+    """the episode page with the user's session -> info {id, hls, title, channel, thumb, expires, at}; a Jellyfin
+    film: the server's HLS address (apjf.Server.lookup)"""
+    if jf_film(vid):
+        try:
+            return JF.lookup(vid, HEIGHT)
+        except J.SignedOut as e:
+            raise LookupError(str(e)) from None
     ck = cookie_header(cookies)
     _, body = get(f'{BASE}/x/{vid}', {'Cookie': ck} if ck else None)
     page = body.decode('utf-8', 'replace')
@@ -278,7 +318,8 @@ class Hls:
         vurl, aurl = H.split_urls(media)
         self.separate = vurl != aurl
         v = self.segments(vurl)
-        aa = self.segments(aurl) if self.a.cmd == 'fetch' and not self.a.video_only else v
+        jf = bool(self.info.get('jf'))   # Jellyfin: the sound comes apart (jf_audio), not from these segments
+        aa = self.segments(aurl) if self.a.cmd == 'fetch' and not self.a.video_only and not jf else v
         if hasattr(self, 'video') and (len(v) != len(self.video)):
             raise ValueError('the episode changed (%d segments, was %d)' % (len(v), len(self.video)))
         self.video, self.audio = v, aa
@@ -462,7 +503,7 @@ def fetch(a):
         base_ready.wait()
         if st['err']:
             Y.fail(f"video: {st['err']}")
-        audio(a, hls, vo, meta, art, tc)
+        (jf_audio if info.get('jf') else audio)(a, hls, vo, meta, art, tc)
     tv.join()
     if st['err']:
         Y.fail(f"video: {st['err']}")
@@ -515,6 +556,122 @@ def audio(a, hls, vo, meta, art, tc):
     Y.emit(ev='audio_ready', bytes=n)
 
 
+def jf_head_due(done_ms, total_ms, secs, start_ms=0):
+    """audio.head.m4a now? It covers HEAD_MIN_MS and 1.5x the rest's estimated time, as audio()'s, and past the place
+    the play resumes at plus HEAD_MIN_MS: the car plays the head from there (a head that ends before it, the car waits
+    for audio.m4a with the picture held, car 2026-12-10: a resume at 13:18 never went on)"""
+    if done_ms >= total_ms - 5000:
+        return False
+    rate = done_ms / max(0.001, secs)       # ms of sound per s
+    rest = (total_ms - done_ms) / max(1.0, rate)
+    return done_ms >= max(Y.HEAD_MIN_MS, 1500 * rest, (start_ms or 0) + Y.HEAD_MIN_MS)
+
+
+def jf_audio(a, hls, vo, meta, art, tc):
+    """a Jellyfin film's sound: the server's AAC (ADTS) conversion of the whole track, one download (the server
+    converts ~90x faster than real time), audio.head.m4a then audio.m4a as audio() writes them"""
+    ao = H.AudioOut(a.dir)
+    url = hls.info['jf']['audio']
+    total_ms = max(1, meta['duration_s'] * 1000)
+    t0, head, tick, tries = time.time(), False, Y.Throttle(), 0
+
+    def udta():
+        return Y.tags_udta(meta['title'], meta['channel'], art['cover'])
+
+    try:
+        while True:
+            h = {'User-Agent': UA}
+            h.update(JF.headers_for(url) or {})
+            got, buf = 0, b''
+            ao.close()
+            ao = H.AudioOut(a.dir)
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60, context=Y.tls_ctx()) as r:
+                    while True:
+                        chunk = r.read(256 * 1024)
+                        if not chunk:
+                            break
+                        got += len(chunk)
+                        buf += chunk
+                        n = J.adts_complete(buf)
+                        if n:
+                            ao.segment([(None, buf[:n])], None)
+                            buf = buf[n:]
+                        done_ms = ao.ms()
+                        if tick():
+                            Y.emit(ev='audio', pct=min(99, round(done_ms * 100 / total_ms)))
+                        if not head and jf_head_due(done_ms, total_ms, time.time() - t0, a.start_ms):
+                            ao.write('audio.head.m4a', udta=udta())
+                            head = True
+                            Y.emit(ev='audio_head', ms=done_ms, bytes=os.path.getsize(os.path.join(a.dir, 'audio.head.m4a')))
+                break
+            except urllib.error.HTTPError as e:
+                e.close()
+                if e.code == 401:
+                    raise RuntimeError('jellyfin: signed out, sign in again from the phone remote') from None
+                raise RuntimeError(f'HTTP {e.code}') from None
+            except OSError as e:
+                if head:
+                    raise      # the head is playing: the daemon fetches again
+                tries += 1
+                if tries > 3:
+                    raise
+                Y.emit(ev='net', ok=False, msg=str(e)[:120])
+                time.sleep(Y.NET_BACKOFF[min(tries - 1, len(Y.NET_BACKOFF) - 1)])
+        if not ao.cfg:
+            raise RuntimeError('the server sent no sound')
+        ao.close()
+        tc.join(timeout=5)
+        n = ao.write('audio.m4a', udta=udta())
+        os.remove(ao.raw)
+    except BaseException as e:   # noqa: BLE001
+        Y.fail(f'audio: {e}')
+    Y.emit(ev='audio_ready', bytes=n)
+
+
+def jf_cmd(a):
+    """jf login|session|sign_out: the Jellyfin server (login: one JSON line on stdin {server, user, password})"""
+    Y.install_dns(a.lease)
+    what = a.id
+    try:
+        if what == 'login':
+            try:
+                cred = json.loads(sys.stdin.readline())
+                server, user, pw = str(cred['server']), str(cred['user']).strip(), str(cred['password'])
+            except (ValueError, KeyError, TypeError):
+                Y.fail('jf login: bad input')
+            cred = None
+            if not server or not user or len(server) > 200 or len(user) > 200 or len(pw) > 200:
+                Y.fail('jf login: server and user needed')
+            try:
+                JF.login(server, user, pw)
+            finally:
+                pw = None
+            Y.emit(ev='jf', signed_in=True, server=JF.cfg['server'])
+        elif what == 'session':
+            if JF.signed_in:
+                JF.req(f"/Users/{JF.cfg['user']}")
+            Y.emit(ev='jf', signed_in=JF.signed_in, server=JF.cfg.get('server') if JF.signed_in else None)
+        elif what == 'sign_out':
+            JF.sign_out()
+            Y.emit(ev='jf', signed_in=False, server=None)
+        else:
+            Y.fail('jf: login|session|sign_out')
+    except J.SignedOut:
+        JF.sign_out() if what == 'session' else None
+        if what == 'session':
+            Y.emit(ev='jf', signed_in=False, server=None)
+            return 0
+        Y.fail('jf login: wrong user or password')
+    except HTTPStatus as e:
+        Y.fail(f'jf: the server answered {e.code}')
+    except ValueError as e:
+        Y.fail(f'jf: {e}')
+    except OSError as e:
+        Y.fail(Y.clock_wrong(e) or f'jf offline: {e}')
+    return 0
+
+
 def extract_cmd(a):
     """the lookup only, into <info.json> (a prefetch: play then skips it while the address is fresh)"""
     if not Y.ID_RE.match(a.id):
@@ -553,7 +710,7 @@ def check_json(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', choices=('fetch', 'extract', 'serve', 'check', 'request', 'update', 'login', 'session', 'catalog'))
+    ap.add_argument('cmd', choices=('fetch', 'extract', 'serve', 'check', 'request', 'update', 'login', 'session', 'catalog', 'jf'))
     ap.add_argument('id', nargs='?')
     ap.add_argument('dir', nargs='?')
     ap.add_argument('--cache-dir', required=True)
@@ -577,12 +734,19 @@ def main(argv=None):
     if (a.start_ms or a.video_only or a.video_dir) and not a.stream:
         Y.fail('--start-ms, --video-only and --video-dir go with --stream')
     Y.cert_time = not a.no_cert_time
+    global JF, HEIGHT
+    HEIGHT = a.height
+    if a.cmd in ('fetch', 'extract', 'catalog', 'jf'):   # (serve: the job it reads makes it, with its --cookies)
+        try:
+            JF = J.Server(get, a.cache_dir, a.cookies)
+        except OSError as e:
+            Y.fail(f'jellyfin: its folder: {e}')
     if not Y._PROXY_SET:
         Y._PROXY_SET = True
         Y.install_proxy(Y.proxy_env())
         os.environ.pop('RT_PROXY', None)
         os.environ.pop('RT_PROXY_ERROR', None)
-    if Y.PROXY and 'error' in Y.PROXY and a.cmd in ('fetch', 'extract', 'serve', 'login', 'session', 'catalog'):
+    if Y.PROXY and 'error' in Y.PROXY and a.cmd in ('fetch', 'extract', 'serve', 'login', 'session', 'catalog', 'jf'):
         Y.fail(Y.PROXY['error'])
     if a.cmd == 'request':
         Y.install_dns(a.lease)
@@ -594,6 +758,8 @@ def main(argv=None):
         return 0
     if a.cmd == 'login':
         return login_cmd(a)
+    if a.cmd == 'jf':
+        return jf_cmd(a)
     if a.cmd == 'session':
         return session_cmd(a)
     if a.cmd == 'catalog':

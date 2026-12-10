@@ -132,7 +132,7 @@ async function t(name, fn) {
             await rc.onLine(r, { write: (l) => { out = JSON.parse(l); } }, JSON.stringify(Object.assign({ rid: 1 }, m)));
             return out;
         };
-        assert.deepStrictEqual(await ask({ cmd: 'status' }), { rid: 1, status: { state: 'idle', id: null, title: null, elapsed: 0, total: 0, signed_in: true } });
+        assert.deepStrictEqual(await ask({ cmd: 'status' }), { rid: 1, status: { state: 'idle', id: null, title: null, elapsed: 0, total: 0, signed_in: true, upload: null } });
         for (const bad of [{ email: 'nu-e-email', password: 'x' }, { email: 'a@b.ro', password: '' }, { email: 'a@b.ro', password: 'x'.repeat(201) }]) {
             assert.deepStrictEqual(await ask(Object.assign({ cmd: 'ap_login' }, bad)), { rid: 1, error: 'Type the email and the password of the AntenaPlay account' });
         }
@@ -146,6 +146,38 @@ async function t(name, fn) {
         assert.deepStrictEqual(await ask({ cmd: 'ap_login', email: 'a@b.ro', password: 'right' }), { rid: 1, error: 'Too many wrong passwords: turn the phone remote off and on in the car' });
         assert.strictEqual(got.length, 5);
         assert.ok(logs.every((l) => !/a@b\.ro|wrong|right/.test(l)), logs.join('|'));
+    });
+    await t('remote.sock jf_login (0.10.0): checked by root, the hook called, 5 wrong ones then refused; nothing of it logged', async () => {
+        const { Remote } = require('../remote.js');
+        const logs = [], got = [];
+        const rc = new Remote({ remoteActMs: 0 }, {
+            log: (m) => logs.push(m), emit: () => {}, hasApp: () => true, shared: () => false, uid: () => 0,
+            status: () => ({ state: 'idle' }),
+            jfLogin: (s, u, pw) => { got.push([s, u, pw]); return Promise.resolve(pw === 'right' ? { ok: true } : pw === 'far' ? { ok: false, error: 'offline' } : { ok: false, error: 'wrong' }); }
+        });
+        const r = { acted: 0, timers: [] };
+        rc.touch = () => {};
+        const ask = async (m) => {
+            let out = null;
+            await rc.onLine(r, { write: (l) => { out = JSON.parse(l); } }, JSON.stringify(Object.assign({ rid: 1 }, m)));
+            return out;
+        };
+        const BAD = 'Type the address of the Jellyfin server, the user and the password';
+        for (const bad of [{ server: 'https://a b', user: 'u', password: 'x' }, { server: 'https://srv.ts.net/web/', user: 'u', password: 'x' },
+            { server: 'srv.ts.net', user: ' ', password: 'x' }, { server: 'srv.ts.net', user: 'u', password: 'x'.repeat(201) }]) {
+            assert.deepStrictEqual(await ask(Object.assign({ cmd: 'jf_login' }, bad)), { rid: 1, error: BAD }, JSON.stringify(bad));
+        }
+        assert.deepStrictEqual(await ask({ cmd: 'jf_login', server: 'srv.ts.net', user: 'u' }), { rid: 1, error: 'Not allowed' });
+        assert.strictEqual(got.length, 0);
+        assert.deepStrictEqual(await ask({ cmd: 'jf_login', server: ' https://srv.ts.net ', user: ' masina ', password: 'right' }), { rid: 1, ok: true });
+        assert.deepStrictEqual(got.pop(), ['https://srv.ts.net', 'masina', 'right']);
+        assert.deepStrictEqual(await ask({ cmd: 'jf_login', server: 'srv.ts.net:8920', user: 'masina', password: 'far' }), { rid: 1, error: 'The car cannot reach the Jellyfin server' });
+        for (let i = 0; i < 5; i++) {
+            assert.deepStrictEqual(await ask({ cmd: 'jf_login', server: 'srv.ts.net', user: 'masina', password: 'wrong' + i }), { rid: 1, error: 'Jellyfin did not accept the user or the password' });
+        }
+        assert.deepStrictEqual(await ask({ cmd: 'jf_login', server: 'srv.ts.net', user: 'masina', password: 'right' }), { rid: 1, error: 'Too many wrong passwords: turn the phone remote off and on in the car' });
+        assert.strictEqual(got.length, 6);
+        assert.ok(logs.every((l) => !/srv\.ts|masina|wrong|right/.test(l)), logs.join('|'));
     });
     console.log(results.join('\n'));
     const bad = results.filter((r) => r.indexOf('FAIL') === 0).length;

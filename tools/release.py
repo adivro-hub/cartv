@@ -20,7 +20,7 @@ release. For a private repository (this one), tools/private_urls.py then puts th
 import argparse, gzip, hashlib, io, json, os, re, shutil, sys, tarfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = 'adivro-hub/x5-antenaplay'
+REPO = 'adivro-hub/cartv'
 APP = 'av_cartv'
 # Full-width touch (mgu-render-id7-touch) stays in RideTube's catalog: the same id from two sources would clash
 TOOLS = ('av-cartv-d',)

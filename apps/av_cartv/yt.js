@@ -53,7 +53,7 @@ const PL_MAX = 60, PL_ITEMS = 1000;   // the playlists shown, the videos of one 
 const HEALTH_MS = 60000;             // a health check row may take this long (the service tries a real extract)
 const LOG_ERRORS = ['closed', 'busy', 'offline', 'failed'];   // logs_error's msg; 'old': a service without send_logs
 // AntenaPlay: the rail's categories (ap_explore), a show tile's id ("s" + the site's number), an episode's (VID_RE)
-const AP_CATS = ['emisiuni', 'seriale', 'filme', 'sport'];
+const AP_CATS = ['emisiuni', 'seriale', 'filme', 'sport', 'acasa'];   // acasa: the user's Jellyfin server (cap jellyfin)
 const SHOW_RE = /^s\d{1,9}$/, AP_PATH_RE = /^\/[A-Za-z0-9][A-Za-z0-9_\-/]{0,200}$/;
 const AP_STALE_MS = 15 * 60000;      // a category shown again after this long is asked again
 // the kit's fonts have Romanian's a-breve, i/a-circumflex and the cedilla s / t, not the comma-below ones the site writes
