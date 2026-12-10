@@ -1,0 +1,48 @@
+{
+ "generated": "",
+ "source": "none: the user adds their own sources from the phone",
+ "max_height": 720,
+ "categories": [
+  {
+   "id": "stiri",
+   "name": "Știri"
+  },
+  {
+   "id": "generaliste",
+   "name": "Generaliste"
+  },
+  {
+   "id": "regionale",
+   "name": "TVR regionale"
+  },
+  {
+   "id": "sport",
+   "name": "Sport"
+  },
+  {
+   "id": "filme",
+   "name": "Filme și seriale"
+  },
+  {
+   "id": "divertisment",
+   "name": "Divertisment"
+  },
+  {
+   "id": "muzica",
+   "name": "Muzică și folclor"
+  },
+  {
+   "id": "documentare",
+   "name": "Documentare și călătorii"
+  },
+  {
+   "id": "copii",
+   "name": "Copii"
+  },
+  {
+   "id": "religie",
+   "name": "Religie"
+  }
+ ],
+ "channels": []
+}

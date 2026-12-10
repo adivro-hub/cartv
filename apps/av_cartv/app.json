@@ -1,0 +1,218 @@
+{
+  "id": "av_cartv",
+  "title": "CarTV",
+  "description": "CarTV in the car: Romanian TV channels (news, TVR, sport, entertainment, music) from the broadcasters' own public streams, by category; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). Needs the av-cartv-d tool.",
+  "version": "0.1.8",
+  "license": "GPL-3.0-or-later",
+  "vendor": "custom",
+  "loggingId": "OAXT",
+  "iconGlyph": "TV",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "statusSearchSwitch1": "rs",
+      "_optional": "the steering wheel's next / previous"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "ccsControlTouchCCU": "w",
+      "_optional": "touch mode on the controller's touchpad while CarTV shows (two fingers scroll)"
+    },
+    "de.bmw.infotainment.ControllerElements": {
+      "ZBETouchFrontSide": "rs"
+    },
+    "org.genivi.am.commandinterface.CommandControl": {
+      "_instances": "1",
+      "_methods": [
+        "getListMainSinks",
+        "getListMainSinkSoundProperties"
+      ],
+      "_broadcasts": [
+        "volumeChanged",
+        "sinkMuteStateChanged",
+        "mainSinkSoundPropertyChanged",
+        "sinkNotification"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "VIEW",
+      "kind": "canvas",
+      "title": "CarTV",
+      "hmi": false,
+      "fill": true,
+      "bg": "#0f0f0f",
+      "buttons": [
+        [
+          "BTN_PLAY",
+          "Play"
+        ],
+        [
+          "BTN_RW",
+          "Previous channel"
+        ],
+        [
+          "BTN_FF",
+          "Next channel"
+        ],
+        [
+          "BTN_LIST",
+          "Player"
+        ],
+        [
+          "BTN_FIND",
+          "Channels"
+        ]
+      ]
+    },
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "CarTV",
+      "settings": true,
+      "items": [
+        [
+          "button",
+          "BTN_SEARCH",
+          "Search"
+        ],
+        [
+          "text",
+          "MAIN_INFO",
+          ""
+        ],
+        [
+          "button",
+          "BTN_NOW",
+          "Now playing"
+        ],
+        [
+          "button",
+          "BTN_CLOSE",
+          "Close video"
+        ],
+        [
+          "button",
+          "BTN_HOME",
+          "News"
+        ],
+        [
+          "button",
+          "BTN_SUBS",
+          "TV"
+        ],
+        [
+          "button",
+          "BTN_WL",
+          "Entertainment"
+        ],
+        [
+          "button",
+          "BTN_PL",
+          "Sport"
+        ],
+        [
+          "button",
+          "BTN_REMOTE",
+          "Phone: add sources"
+        ],
+        [
+          "button",
+          "BTN_CLEARSRC",
+          "Delete my sources"
+        ],
+        [
+          "button",
+          "BTN_HEALTH",
+          "Health check"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "language",
+      "label": "Language",
+      "type": "choice",
+      "default": "ro",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "ro",
+          "Română"
+        ],
+        [
+          "en",
+          "English"
+        ]
+      ]
+    },
+    {
+      "key": "fill",
+      "label": "Fill the screen (crops the video; off: black side bars)",
+      "type": "bool",
+      "default": false,
+      "reset": 2
+    },
+    {
+      "key": "video_driving",
+      "label": "Video while driving - at your own risk, only for a car coded for video in motion (passengers); takes effect once parked",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "store_proxy",
+      "label": "Use the MGU Store's proxy when one is set there (Settings → Proxy in the Store; off: direct)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "battery",
+      "label": "Parked: pause when the 12 V battery is under",
+      "type": "choice",
+      "default": "65",
+      "options": [
+        [
+          "60",
+          "60 %"
+        ],
+        [
+          "65",
+          "65 %"
+        ],
+        [
+          "70",
+          "70 %"
+        ],
+        [
+          "0",
+          "Never"
+        ]
+      ]
+    },
+    {
+      "key": "chain_test",
+      "label": "Audio chain test: two 20 s pieces, the gap between them (~55 s, nothing playing)",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "go",
+          "Start"
+        ]
+      ]
+    }
+  ]
+}

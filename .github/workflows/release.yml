@@ -1,0 +1,58 @@
+# Editia pentru MGU Store: construieste totul pe Linux (ytdec, aplicatia, serviciul) si pune fisierele in release-ul
+# `catalog`. Repo-ul e privat: catalog.json primeste adresele API ale fisierelor (masina le descarca cu tokenul ei).
+# Pornire manuala: Actions -> release -> Run workflow (sau: gh workflow run release.yml).
+# SDK-ul BMW nu e aici: build.py vrea doar un modul oap-sdk de pus in pachet, iar release.py il scoate din pachet
+# (unitatea il ia de la o aplicatie BMW deja instalata). Stub-ul de mai jos nu contine nimic de la BMW.
+name: release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ffmpeg, file
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libjpeg-turbo-progs file >/dev/null
+      - name: ytdec (Ubuntu 18.04 in Docker, ca unitatea)
+        working-directory: native/ytdec
+        run: make test && make target
+      - name: aplicatia (stub oap-sdk, scos apoi de release.py)
+        run: |
+          mkdir oap-sdk
+          echo 'module.exports = {}; // stub: release.py removes node_modules/oap-sdk from the package' > oap-sdk/index.js
+          echo '{"name": "oap-sdk", "version": "0.0.0", "main": "index.js"}' > oap-sdk/package.json
+          python3 kit/tools/build.py av_cartv
+      - name: serviciul av-cartv-d
+        run: |
+          git clone -q --depth 1 https://github.com/robertnisipeanu/mgu-store "$RUNNER_TEMP/mgu-store"
+          cd native/av-cartv-d && MGU_STORE="$RUNNER_TEMP/mgu-store" PYTHON=python3.12 ./build.sh
+      - name: catalogul
+        run: python3 tools/release.py
+      - name: nimic de la BMW in ce se publica
+        run: |
+          for f in dist/release/*.tgz; do
+            if tar -tzf "$f" | grep -q 'oap-sdk'; then echo "oap-sdk in $f"; exit 1; fi
+          done
+          ls -l dist/release
+      - name: release-ul catalog
+        run: |
+          gh release view catalog >/dev/null 2>&1 || gh release create catalog --target main --title "MGU Store catalog" \
+            --notes "Fisierele pentru MGU Store (catalog.json si pachetele). Facut de .github/workflows/release.yml."
+          find dist/release -type f ! -name catalog.json -print0 | xargs -0 gh release upload catalog --clobber
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/catalog" > "$RUNNER_TEMP/release.json"
+          python3 tools/private_urls.py "$RUNNER_TEMP/release.json"
+          gh release upload catalog dist/release/catalog.json --clobber

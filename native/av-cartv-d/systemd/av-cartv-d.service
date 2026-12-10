@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=av-cartv-d: CarTV daemon (BMW MediaPlayer audio, ytdec video, ctl socket for the app)
+RequiresMountsFor=/var/opt
+After=local-fs.target
+
+[Service]
+# root: SOME/IP to the MediaPlayer.
+User=root
+ExecStartPre=-/bin/sh -c 'mkdir -p /var/opt/av-cartv-d/cache /var/opt/av-cartv-d/log /var/opt/av-cartv-d/state && chmod 0755 /var/opt/av-cartv-d && chmod 0711 /var/opt/av-cartv-d/cache && chmod 0700 /var/opt/av-cartv-d/state'
+# WP8: the playing video's window in RAM, not on flash: a tmpfs capped at 256 MB (it holds only what is written, up to
+# about 50 MB while a video plays; the audio stays on flash). 0711 as the cache: nobody lists it. ytd.js uses it only as
+# this mount point itself; without it the window goes to the flash cache.
+ExecStartPre=-/bin/sh -c 'mkdir -p /run/av-cartv-media && { grep -q " /run/av-cartv-media tmpfs " /proc/mounts || mount -t tmpfs -o size=256m,mode=0711,nosuid,nodev,noexec tmpfs /run/av-cartv-media; }'
+# frees the RAM when the service stops (busy: kept, the next start takes it as it is)
+ExecStopPost=-/bin/sh -c 'umount /run/av-cartv-media 2>/dev/null; rmdir /run/av-cartv-media 2>/dev/null; true'
+# youtube.com/tv answers with 11 kB of headers; Node 8.14+ refuses more than 8 kB (HPE_HEADER_OVERFLOW)
+ExecStart=/usr/bin/node --max-http-header-size=65536 /var/opt/av-cartv-d/current/ytd.js
+# The app must traverse the dir; ctl.sock itself is <app uid>:root 0600 (0660 root:tm_oap_app if the uid is unknown).
+RuntimeDirectory=av-cartv-d
+RuntimeDirectoryMode=0755
+# The daemon starts idle and stays active with no app and no SOME/IP yet
+# (it retries those itself), so the deploy health check sees it active.
+Restart=on-failure
+# 3 s keeps clear of systemd's 5-starts-in-10-s limit.
+RestartSec=3
+# SIGTERM releases the audio connection, then exits (4 s cap in ytd.js).
+TimeoutStopSec=5
+# 1, not 0: with a pipe core_pattern the kernel still pipes a core at limit 0 and skips
+# only at 1 (its recursion guard), so the crash handler never sees ytd.js or ytdec.
+# mgu-deploy adds the same LimitCORE=1 drop-in to every tool unit.
+LimitCORE=1
+
+[Install]
+WantedBy=multi-user.target

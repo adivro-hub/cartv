@@ -1,0 +1,90 @@
+# Pe PC-ul de dezvoltare nu merg Docker/WSL (virtualizarea e oprita): ytdec si testele Linux ruleaza aici.
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ytdec:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: make test (host)
+        working-directory: native/ytdec
+        run: make test
+      - name: make target (Ubuntu 18.04 in Docker, ca unitatea)
+        working-directory: native/ytdec
+        run: make target
+      - name: shm path in binary
+        run: strings native/ytdec/build/target/ytdec | grep -x '/dev/shm/mgu-video-cartv'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytdec
+          path: native/ytdec/build/target/ytdec
+          if-no-files-found: error
+
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libjpeg-turbo-progs >/dev/null
+      - name: kit
+        if: always()
+        run: node kit/tools/test_runtime.js && node kit/tools/test_life.js && node kit/tools/test_parked.js && node kit/tools/test_qr.js
+      - name: test_ytd
+        if: always()
+        working-directory: native/av-cartv-d
+        run: node test/test_ytd.js
+      - name: test_thumb
+        if: always()
+        working-directory: native/av-cartv-d
+        run: node test/test_thumb.js
+      - name: test_apdaemon
+        if: always()
+        working-directory: native/av-cartv-d
+        run: node test/test_apdaemon.js
+      - name: test_probe (si tonul facut de ffmpeg)
+        if: always()
+        working-directory: native/av-cartv-d
+        run: sh tools/make_tone.sh "$RUNNER_TEMP/tone" && node test/test_probe.js "$RUNNER_TEMP/tone/probe.aac" "$RUNNER_TEMP/tone/probe.ts"
+      - name: test_proxy
+        if: always()
+        working-directory: native/av-cartv-d
+        run: node test/test_proxy.js && python3.12 -I test/test_proxy.py
+      - name: test_apfetch
+        if: always()
+        working-directory: native/av-cartv-d
+        run: python3.12 -I test/test_apfetch.py
+      - name: test_ytfetch (partea YouTube nu se mai foloseste; doar retea/fereastra conteaza)
+        if: always()
+        continue-on-error: true
+        working-directory: native/av-cartv-d
+        run: python3.12 -I test/test_ytfetch.py
+      - name: test_tvfetch (HLS live, simulator local)
+        if: always()
+        working-directory: native/av-cartv-d
+        run: python3.12 -I test/test_tvfetch.py
+      - name: test_live
+        if: always()
+        working-directory: native/av-cartv-d
+        run: node test/test_live.js && node test/test_mine.js
+      - name: test_stream
+        if: always()
+        working-directory: native/av-cartv-d
+        run: python3 -I test/test_stream.py
+      - name: test_sequences
+        if: always()
+        run: node tools/test_sequences.js --seed 1
+      - name: node 8 syntax
+        if: always()
+        run: tools/check_node8.sh

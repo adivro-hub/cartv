@@ -1,0 +1,166 @@
+{
+  "id": "av-cartv-d",
+  "kind": "tool",
+  "version": "0.1.9",
+  "license": "GPL-3.0-or-later",
+  "title": "CarTV service",
+  "description": "The car side of CarTV: Romanian TV channels from their broadcasters' own public HLS streams (channels.json; no DRM, no tokens, no accounts), followed live by tvfetch.py through mgu-python as the daemon's own internet uid; the sound as whole pieces through the BMW MediaPlayer (live.js), the picture decoded by ytdec into the mgu-render video layer (parked only, unless the app's Video while driving); controlled by the CarTV app over /run/av-cartv-d/ctl.sock. Forked from AntenaPlay / RideTube",
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "mgu-python": "1.0.2",
+    "jap-node22": "22.23.4",
+    "mgu-render": "0.6.11"
+  },
+  "uninstallable": true,
+  "internet": true,
+  "uids": "state/internet-uids",
+  "mguHmi": [
+    "ID7"
+  ],
+  "files": [
+    {
+      "path": "ytd.js",
+      "from": "ytd.js",
+      "mode": "0644"
+    },
+    {
+      "path": "channels.json",
+      "from": "channels.json",
+      "mode": "0644"
+    },
+    {
+      "path": "tvfetch.py",
+      "from": "tvfetch.py",
+      "mode": "0644"
+    },
+    {
+      "path": "live.js",
+      "from": "live.js",
+      "mode": "0644"
+    },
+    {
+      "path": "health.js",
+      "from": "health.js",
+      "mode": "0644"
+    },
+    {
+      "path": "probe.js",
+      "from": "probe.js",
+      "mode": "0644"
+    },
+    {
+      "path": "probe.aac",
+      "from": "build/probe.aac",
+      "mode": "0644"
+    },
+    {
+      "path": "probe.ts",
+      "from": "build/probe.ts",
+      "mode": "0644"
+    },
+    {
+      "path": "proxy.js",
+      "from": "proxy.js",
+      "mode": "0644"
+    },
+    {
+      "path": "remote.js",
+      "from": "remote.js",
+      "mode": "0644"
+    },
+    {
+      "path": "remote.html",
+      "from": "remote.html",
+      "mode": "0644"
+    },
+    {
+      "path": "remote-strings.json",
+      "from": "remote-strings.json",
+      "mode": "0644"
+    },
+    {
+      "path": "ytdec",
+      "from": "build/ytdec",
+      "mode": "0755"
+    },
+    {
+      "path": "ytfetch.py",
+      "from": "ytfetch.py",
+      "mode": "0644"
+    },
+    {
+      "path": "apfetch.py",
+      "from": "apfetch.py",
+      "mode": "0644"
+    },
+    {
+      "path": "aphls.py",
+      "from": "aphls.py",
+      "mode": "0644"
+    },
+    {
+      "path": "apcat.py",
+      "from": "apcat.py",
+      "mode": "0644"
+    },
+    {
+      "path": "oapgen.js",
+      "from": "../../kit/tools/oapgen/gen.js",
+      "mode": "0644"
+    },
+    {
+      "path": "thumb.js",
+      "from": "thumb.js",
+      "mode": "0644"
+    },
+    {
+      "path": "vendor/jpeg-js/decoder.js",
+      "from": "vendor/jpeg-js/decoder.js",
+      "mode": "0644"
+    },
+    {
+      "path": "vendor/jpeg-js/LICENSE",
+      "from": "vendor/jpeg-js/LICENSE",
+      "mode": "0644"
+    },
+    {
+      "path": "check.sh",
+      "from": "check.sh",
+      "mode": "0755"
+    },
+    {
+      "path": "LICENSE",
+      "from": "../../LICENSE",
+      "mode": "0644"
+    },
+    {
+      "path": "THIRD_PARTY_LICENSES",
+      "from": "../../THIRD_PARTY_LICENSES",
+      "mode": "0644"
+    }
+  ],
+  "check": [
+    "check.sh"
+  ],
+  "units": [
+    {
+      "name": "av-cartv-d.service",
+      "from": "systemd/av-cartv-d.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "av-cartv-d.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "crashNames": [
+    "ytdec"
+  ],
+  "recmgr": [
+    "av-cartv-d"
+  ],
+  "restart": [
+    "av-cartv-d.service"
+  ]
+}
