@@ -1,5 +1,11 @@
 # Changelog
 
+## Service 0.3.2
+
+- Jellyfin uses about half the data: the video at 450 kb/s (360p), 800 kb/s (480p) or 1.6 Mb/s (720p), was 0.8, 1.5
+  and 3 Mb/s; the sound at 96 kb/s, was 160; the video's own sound track, never played, at 32 kb/s mono. The whole
+  sound of an episode comes sooner too, so a far seek waits less.
+
 ## App 0.3.1 and service 0.3.1
 
 - A server typed on the iDrive is taken as meant when the keyboard capitalized its first letter or put a space after a

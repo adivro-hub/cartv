@@ -49,7 +49,8 @@ def pick_sub(streams):
         if best is None or key < best[0]:
             best = (key, s.get('Index'))
     return best[1] if best else None
-BITRATE = {360: 800000, 480: 1500000, 720: 3000000}
+# the video's bitrate by height: phone data in mind (0.3.2: about half of 0.3.1's; the car's screen is 1920x720 at most)
+BITRATE = {360: 450000, 480: 800000, 720: 1600000}
 LIMIT = 200          # films / series per section
 EXPLORE = 'acasa'
 
@@ -248,7 +249,8 @@ class Server:
         h = min((x for x in BITRATE if x >= min(height or 720, 720)), default=720)
         play = secrets.token_hex(8)
         q = {'MediaSourceId': guid, 'DeviceId': self.cfg['device'], 'PlaySessionId': play,
-             'VideoCodec': 'h264', 'AudioCodec': 'aac', 'AudioChannels': '2', 'AudioBitrate': '96000',
+             # (the video's own sound is not played - the sound is the aac below: as little of it as Jellyfin makes)
+             'VideoCodec': 'h264', 'AudioCodec': 'aac', 'AudioChannels': '1', 'AudioBitrate': '32000',
              'VideoBitrate': str(BITRATE[h]), 'MaxHeight': str(h), 'MaxWidth': str(h * 16 // 9),
              'SegmentContainer': 'ts', 'BreakOnNonKeyFrames': 'false'}
         if audio_idx is not None:
@@ -257,7 +259,7 @@ class Server:
             q.update(SubtitleMethod='Encode', SubtitleStreamIndex=str(sub))
         s = self.cfg['server']
         aq = {'MediaSourceId': guid, 'DeviceId': self.cfg['device'], 'PlaySessionId': play + 'a', 'AudioCodec': 'aac',
-              'AudioChannels': '2', 'AudioBitrate': '160000', 'Container': 'aac'}
+              'AudioChannels': '2', 'AudioBitrate': '96000', 'Container': 'aac'}
         if audio_idx is not None:
             aq['AudioStreamIndex'] = str(audio_idx)
         if it.get('Type') == 'Episode':
