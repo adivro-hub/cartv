@@ -60,7 +60,9 @@ const ACASA = [
 ];
 
 // IPTV: the account's categories (show tiles /xt/<id>), a category's channels (x-<stream id>)
-const XT_CATS = ['RO | Stiri', 'RO | Generaliste', 'RO | Sport', 'RO | Filme', 'RO | Copii', 'UK | Entertainment', 'DE | Sport'];
+const XT_CATS = ['RO | Stiri', 'RO | Generaliste', 'RO | Sport', 'RO | Filme', 'RO | Copii', 'RO | Muzica', 'RO | Documentare', 'RO | Regionale',
+    'UK | Entertainment', 'UK | News', 'UK | Sport', 'DE | Sport', 'DE | Filme', 'FR | General', 'IT | Sport', 'ES | Futbol'];   // more than fit: the list scrolls
+const X0_GUIDE = 120;   // a point over the guide's category list (logical x)
 const XT = [{ title: 'Categories', items: XT_CATS.map((t, i) => ({ id: 's' + (900 + i), kind: 'show', title: t, url: '/xt/' + (10 + i) })) }];
 const XT_CH = ['Pro TV', 'Antena 1', 'Kanal D', 'Prima TV', 'Digi 24', 'Romania TV', 'TVR 1', 'National TV', 'Euforia'].map((t, i) => ({ id: 'x-' + (5000 + i), kind: 'channel', title: 'RO: ' + t, url: '/xt/11' }));
 
@@ -119,6 +121,10 @@ const XT_CH = ['Pro TV', 'Antena 1', 'Kanal D', 'Prima TV', 'Digi 24', 'Romania 
     await tap('rail:tv'); snap('tv');
     await tap('rail:acasa'); snap('acasa');
     await tap('rail:xtream'); snap('iptv');
+    // a finger dragging the category list up 150 px (logical px, as the kit's _touch takes them): it shows three rows further
+    disp._touch(1, X0_GUIDE, 400);
+    for (let k = 1; k <= 5; k++) disp._touch(2, X0_GUIDE, 400 - k * 30);
+    disp._touch(3, X0_GUIDE, 250); await frame(); snap('iptv-scrolled');
     d.server.close();
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -1,5 +1,10 @@
 # Changelog
 
+## App 0.3.2
+
+- TV live and IPTV: the category list at the left scrolls on its own (a finger dragged on it; the knob brings the
+  category it is on into view), with a thin bar showing where it is. Before, only the categories that fit were there.
+
 ## Service 0.3.2
 
 - Jellyfin uses about half the data: the video at 450 kb/s (360p), 800 kb/s (480p) or 1.6 Mb/s (720p), was 0.8, 1.5

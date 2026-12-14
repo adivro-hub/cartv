@@ -596,6 +596,21 @@ mgu.run({
         if (ctx.onTouch) ctx.onTouch((phase, sx, sy) => {
             // a finger moved on the side pane's text: it scrolls (a line every PANE_LINE px); not moved, a tap as before
             const pb = paneBody;
+            // a finger moved on a guide's category list: the list scrolls (a row every rh px); not moved, a tap as before
+            const gc = guideCol;
+            if (phase === 1) {
+                const lx = gc ? (sx - gc.pl.ox) / gc.pl.scale : 0, ly = gc ? (sy - gc.pl.oy) / gc.pl.scale : 0;
+                catDrag = gc && mode === gc.which && gc.maxTop > 0 && lx >= gc.x0 && lx < gc.x1 && ly >= gc.y0 && ly < gc.y1 ? { sy, top: catTop[gc.which], gc, moved: false } : null;
+            } else if (catDrag) {
+                const g = catDrag;
+                if (phase === 3) catDrag = null;
+                if (!g.moved && Math.abs(sy - g.sy) > 14) g.moved = true;
+                if (g.moved) {
+                    const t = Math.max(0, Math.min(g.gc.maxTop, g.top + Math.round((g.sy - sy) / g.gc.pl.scale / g.gc.rh)));
+                    if (t !== catTop[g.gc.which]) { catTop[g.gc.which] = t; dirty = true; }
+                    return true;
+                }
+            }
             if (phase === 1) paneDrag = pb && mode === 'player' && sx / pb.s >= pb.x0 && sy / pb.s >= pb.y0 && sy / pb.s < pb.y1 ? { sy, top: paneTop, moved: false } : null;
             else if (paneDrag) {
                 const g = paneDrag;
@@ -1252,13 +1267,24 @@ mgu.run({
         }
         const plainTv = PAGES.tv, plainAcasa = PAGES.acasa, plainXt = PAGES.xtream;
         const pick = { tv: 0, xtream: 0 };   // the category picked on each guide page
+        const catTop = { tv: 0, xtream: 0 };   // the first category shown (the list scrolls)
+        let guideCol = null, catDrag = null;   // the category list's place (drawGuide), a finger dragging it
         const catName = (t) => String(t || '').replace(/^(My sources|Sursele mele): /, '').replace(new RegExp('^' + translate('My sources').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': '), '') || translate('My sources');
         // a guide: cats [{title, n}] a column at the left (as many as fit; the one picked kept in view), the channels
         // of the one picked as cards at its right (items; null: msg in their place). which: the page (tv | xtream)
         function drawGuide(cv, which, cats, items, msg) {
             const bottom = H + (cv.own ? cv.extra : 0), sel = pick[which] = Math.max(0, Math.min(cats.length - 1, pick[which]));
             const LX = X0 - 16, LW = 270, rh = 56, fitN = Math.max(1, Math.floor((bottom - TOP - 8) / rh));
-            const first = Math.max(0, Math.min(cats.length - fitN, sel - fitN + 1));
+            // the list scrolls on its own (a finger on it, onTouch; the knob, onPageFocus): catTop = its first row shown
+            const maxTop = Math.max(0, cats.length - fitN), first = catTop[which] = Math.max(0, Math.min(maxTop, catTop[which]));
+            guideCol = cv.own && cv.place ? { which, x0: LX, x1: LX + LW + 24, y0: TOP, y1: bottom, rh, fitN, maxTop, pl: cv.place } : null;
+            // every category a target, in order (the knob walks them all); the ones out of view far off the page (no tap)
+            if (cv.own) cats.forEach((ct, i) => { if (i < first || i >= first + fitN) cv.target(-10000, -10000 - i * rh, LW, rh - 4, () => { if (pick[which] !== i) { pick[which] = i; vs(which).sy = 0; dirty = true; } }, which + 'c:' + i, 12); });
+            if (maxTop > 0) {   // where the list is: a thin bar at its right
+                const th = bottom - TOP - 16, bh = Math.max(40, Math.round(th * fitN / cats.length)), by = TOP + 8 + Math.round((th - bh) * first / maxTop);
+                cv.roundRect(LX + LW + 8, TOP + 8, 4, th, 2, '#ffffff14');
+                cv.roundRect(LX + LW + 8, by, 4, bh, 2, '#ffffff66');
+            }
             cats.slice(first, first + fitN).forEach((ct, k) => {
                 const i = first + k, y = TOP + k * rh, on = i === sel, key = which + 'c:' + i, focus = key === focusKey;
                 if (on || focus) cv.roundRect(LX, y + 4, LW, rh - 8, 12, focus ? '#2a3445' : C.hi);
@@ -1499,6 +1525,13 @@ mgu.run({
             if (vid && !(lr && lr.live)) dwell = setTimeout(() => { if (focusKey === key) model.prefetch(vid[1]); }, 1000);
             if (key && key.indexOf('ov:') === 0) { if (how !== 'pointer' && paneBody) paneReveal(key); wake(); return; }      // the controller in the player: its overlay (and the pane's place it is on, in view)
             if (how === 'pointer') return;                                 // the pointer picks what shows: the page stays put
+            const gk = /^(tv|xtream)c:(\d+)$/.exec(key || '');   // the knob on a guide's category: the list brings it into view
+            if (gk) {
+                const g = guideCol, i = +gk[2], n = g && g.which === gk[1] ? g.fitN : 1;
+                if (i < catTop[gk[1]]) catTop[gk[1]] = i; else if (i >= catTop[gk[1]] + n) catTop[gk[1]] = i - n + 1;
+                dirty = true;
+                return;
+            }
             const w = key && laid.mode === mode && laid.where[key];
             if (!w) return;
             const st = vs(mode), row = laid.rows[w.ri];
