@@ -14,7 +14,8 @@ const AVATAR_RE = /^https:\/\/(yt[34]\.(?:ggpht|googleusercontent)\.com)(\/[\w\-
 // as ytd.js's AP_IMG_RE: https, AntenaPlay's two image hosts, a plain path to a .jpg/.jpeg/.png
 const AP_IMG_RE = /^https:\/\/((?:assets|ivm)\.antenaplay\.ro)(\/[\w\-/.]{1,300}\.(?:jpe?g|png))$/i;
 // as ytd.js's JF_IMG_RE: a poster of the user's Jellyfin server (any https host, this path only; no token needed)
-const JF_IMG_RE = /^https:\/\/([A-Za-z0-9.-]{1,200})(\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg)$/;
+// Service 0.3.3: http and a port too, as apjf.py's SERVER_RE (http://192.168.1.5:8096: a user's server had no pictures)
+const JF_IMG_RE = /^(https?):\/\/([A-Za-z0-9.-]{1,200})(?::(\d{1,5}))?(\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg)$/;
 
 // as ytd.js's uplinkLookup (Node 8 there); Node 22's autoSelectFamily asks with {all: true}
 function uplinkLookup(leaseFile) {
@@ -30,15 +31,16 @@ function uplinkLookup(leaseFile) {
 }
 
 // via (proxy.js fromEnv's): the TLS through its tunnel, the name looked up there
-function fetchJpeg(host, where, lookup, via) {
+function fetchJpeg(host, where, lookup, via, port, plain) {
+    const P = port || (plain ? 80 : 443), lib = plain ? require('http') : https;
     return new Promise((resolve, reject) => {
         if (!via) return ask(null);
-        return proxy.connect(via, host, 443, { timeoutMs: TIMEOUT_MS, lookup }, (e, sock) => (e ? reject(e)
-            : ask(() => require('tls').connect({ socket: sock, servername: host }))));
+        return proxy.connect(via, host, P, { timeoutMs: TIMEOUT_MS, lookup }, (e, sock) => (e ? reject(e)
+            : ask(plain ? () => sock : () => require('tls').connect({ socket: sock, servername: host }))));
         function ask(cc) {
-            const o = { host, path: where, lookup, headers: { 'user-agent': 'Mozilla/5.0' } };
-            if (cc) Object.assign(o, { port: 443, defaultPort: 443, createConnection: cc });
-            const req = https.request(o, (res) => {
+            const o = { host, port: P, path: where, lookup, headers: { 'user-agent': 'Mozilla/5.0' } };
+            if (cc) Object.assign(o, { defaultPort: P, createConnection: cc });
+            const req = lib.request(o, (res) => {
                 // 404 is YouTube's placeholder for private/removed videos; redirects are not followed
                 if (res.statusCode !== 200) { res.resume(); return reject(new Error('http ' + res.statusCode)); }
                 const parts = [];
@@ -130,9 +132,15 @@ function thumbRgba(jpeg, w, h, fit) {
 }
 
 // an AntenaPlay picture URL -> [host, path], or null when not one of its image hosts
+// (a Jellyfin one: [host, path, port, plain]; its port 1..65535)
 function apWhere(u) {
-    const m = AP_IMG_RE.exec(String(u || '')) || JF_IMG_RE.exec(String(u || ''));
-    return m && m[2].indexOf('..') < 0 && m[2].indexOf('//') < 0 ? [m[1].toLowerCase(), m[2]] : null;
+    const m = AP_IMG_RE.exec(String(u || ''));
+    if (m) return m[2].indexOf('..') < 0 && m[2].indexOf('//') < 0 ? [m[1].toLowerCase(), m[2]] : null;
+    const j = JF_IMG_RE.exec(String(u || ''));
+    if (!j) return null;
+    const port = j[3] ? Number(j[3]) : 0;
+    if (j[3] && !(port > 0 && port < 65536)) return null;
+    return [j[2].toLowerCase(), j[4], port, j[1] === 'http'];
 }
 
 // an avatar URL -> [host, path at 64 px] (its size suffix, "=s88-c-k-...", replaced), or null when not YouTube's
@@ -151,7 +159,7 @@ if (require.main === module) {
     const li = a.indexOf('--lease');
     if (av || ap ? !where : !/^[A-Za-z0-9_-]{11}$/.test(id || '')) fail(av ? 'bad avatar' : ap ? 'bad url' : 'bad id');
     if (li > 0 && !a[li + 1]) fail('--lease needs a path');
-    fetchJpeg(where[0], where[1], uplinkLookup(li > 0 ? a[li + 1] : undefined), proxy.fromEnv())
+    fetchJpeg(where[0], where[1], uplinkLookup(li > 0 ? a[li + 1] : undefined), proxy.fromEnv(), where[2], where[3])
         .then((jpeg) => { const b = av ? thumbRgba(jpeg, AV, AV) : thumbRgba(jpeg, W, H, ap); process.stdout.write(b, () => process.exit(0)); })
         .catch((e) => fail(e.message));
 }

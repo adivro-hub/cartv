@@ -74,6 +74,10 @@ assert.deepStrictEqual(apWhere('https://ivm.antenaplay.ro/thumbs/antena1/x_3O.jp
 ['https://evil.com/a.jpg', 'http://assets.antenaplay.ro/a.jpg', 'https://assets.antenaplay.ro/../a.jpg', 'https://assets.antenaplay.ro.evil.com/a.jpg',
     'https://assets.antenaplay.ro/a.jpg?x=1', 'https://assets.antenaplay.ro/a.gif', 'https://assets.antenaplay.ro//a.jpg']
     .forEach((u) => assert.strictEqual(apWhere(u), null, u));
+const JFP = '/Items/' + 'b'.repeat(32) + '/Images/Primary?maxWidth=480&quality=85&format=Jpg';
+assert.deepStrictEqual(apWhere('http://192.168.1.5:8096' + JFP), ['192.168.1.5', JFP, 8096, true], 'Jellyfin on http with a port (0.3.3)');
+assert.deepStrictEqual(apWhere('https://jf.example' + JFP), ['jf.example', JFP, 0, false], 'https, no port');
+['http://jf.example:99999' + JFP, 'ftp://jf.example' + JFP].forEach((u) => assert.strictEqual(apWhere(u), null, u));
 console.log('ok apWhere');
 
 const cli = (args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'thumb.js')].concat(args), { env: {}, cwd: '/', maxBuffer: 1 << 22 });

@@ -28,8 +28,8 @@ const AP_SHOW_RE = /^s\d{1,9}$/;
 const isThumbId = (id) => isVid(id) || (typeof id === 'string' && AP_SHOW_RE.test(id));
 // as thumb.js's AP_IMG_RE (it checks again); a show's page on the site
 const AP_IMG_RE = /^https:\/\/(?:assets|ivm)\.antenaplay\.ro\/[\w\-/.]{1,300}\.(?:jpe?g|png)$/i;
-// a Jellyfin poster (apjf.py's img()), as thumb.js's JF_IMG_RE: any https server, this path only (Jellyfin's pictures need no token)
-const JF_IMG_RE = /^https:\/\/[A-Za-z0-9.-]{1,200}\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg$/;
+// a Jellyfin poster (apjf.py's img()), as thumb.js's JF_IMG_RE: any server (http or https, a port: 0.3.3), this path only (Jellyfin's pictures need no token)
+const JF_IMG_RE = /^https?:\/\/[A-Za-z0-9.-]{1,200}(?::\d{1,5})?\/Items\/[0-9a-f]{32}\/Images\/Primary\?maxWidth=\d{2,4}&quality=85&format=Jpg$/;
 const AP_PATH_RE = /^\/[A-Za-z0-9][A-Za-z0-9_\-/]{0,200}$/;
 const AP_EXPLORE = ['emisiuni', 'seriale', 'filme', 'sport', 'acasa', 'xtream'];   // acasa: the user's Jellyfin server; xtream: an Xtream Codes account
 const AP_IMGS = 3000, AP_PAGES = 20, AP_TIMEOUT_MS = 60000;
@@ -49,7 +49,7 @@ const MEDIA_FILES = ['audio.m4a', 'index.bin', 'video.h264'];
 const VIDEO_DIR_MODE = 0o711;
 // thumb.rgba length -> [w, h]: 160x90 in caches from older proxies, 320x180 since 0.1.6
 const THUMB_SIZES = { 57600: [160, 90], 230400: [320, 180] };
-const VERSION = '0.3.2';   // component.json's (test_ytd.js checks): sent with a log report
+const VERSION = '0.3.3';   // component.json's (test_ytd.js checks): sent with a log report
 // the day this build was released (UTC), bumped with VERSION at each release (tools/release.py refuses one in the
 // future). A head unit clock before it is provably wrong: only then does TLS skip the certificate dates (certTime)
 const BUILT = '2026-12-10';

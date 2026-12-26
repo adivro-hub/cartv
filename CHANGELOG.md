@@ -1,5 +1,10 @@
 # Changelog
 
+## App 0.3.3 and service 0.3.3
+
+- Jellyfin: the pictures from a server on http or with a port (http://192.168.1.5:8096) too. Only https without a
+  port was let through, so such a server showed grey cards.
+
 ## App 0.3.2
 
 - TV live and IPTV: the category list at the left scrolls on its own (a finger dragged on it; the knob brings the
